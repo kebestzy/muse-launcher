@@ -29,6 +29,9 @@ public class AccountsStore {
     private static final String KEY_SHARED_SPACE_ENABLED = "shared_space_enabled_v2";
     private static final String KEY_SHARED_AUTO_ARCHIVE = "shared_space_auto_archive";
     private static final String KEY_LANGUAGE = "app_language";
+    private static final String KEY_PLUGIN_FUEL_ACCOUNT_ID = "plugin_fuel_account_id";
+    private static final String KEY_PLUGIN_FUEL_DEMO = "plugin_fuel_demo";
+    private static final String KEY_PLUGIN_CATALOG_URL = "plugin_catalog_url";
 
     private final KeyValueStore prefs;
     private final ProxyCrypto proxyCrypto;
@@ -423,5 +426,33 @@ public class AccountsStore {
 
     public synchronized void setLanguage(String language) {
         prefs.putString(KEY_LANGUAGE, LocaleHelper.normalize(language));
+    }
+
+    /** 插件燃料账号 ID（-1 表示自动跟随当前账号） */
+    public synchronized long getPluginFuelAccountId() {
+        return prefs.getLong(KEY_PLUGIN_FUEL_ACCOUNT_ID, -1L);
+    }
+
+    public synchronized void setPluginFuelAccountId(long accountId) {
+        prefs.putLong(KEY_PLUGIN_FUEL_ACCOUNT_ID, accountId);
+    }
+
+    /** 是否强制使用离线演示燃料（不消耗 Muse 账号额度） */
+    public synchronized boolean isPluginFuelDemoMode() {
+        return prefs.getBoolean(KEY_PLUGIN_FUEL_DEMO, false);
+    }
+
+    public synchronized void setPluginFuelDemoMode(boolean demo) {
+        prefs.putBoolean(KEY_PLUGIN_FUEL_DEMO, demo);
+    }
+
+    /** 可选自定义插件清单 HTTPS 地址（空串表示默认官方插件源） */
+    public synchronized String getPluginCatalogUrl() {
+        String v = prefs.getString(KEY_PLUGIN_CATALOG_URL, "");
+        return v == null ? "" : v.trim();
+    }
+
+    public synchronized void setPluginCatalogUrl(String url) {
+        prefs.putString(KEY_PLUGIN_CATALOG_URL, url == null ? "" : url.trim());
     }
 }

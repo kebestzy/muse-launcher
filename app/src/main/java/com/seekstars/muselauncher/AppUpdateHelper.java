@@ -450,7 +450,7 @@ public final class AppUpdateHelper {
         }
     }
 
-    private static HttpURLConnection openConnectionWithRedirects(
+    static HttpURLConnection openConnectionWithRedirects(
             String urlStr, String proxyUrl, String accept,
             int connectTimeoutMs, int readTimeoutMs) throws IOException {
         MediaDownloadHelper.ProxySpec proxySpec = MediaDownloadHelper.parseProxy(proxyUrl);

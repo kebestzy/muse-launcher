@@ -97,11 +97,13 @@ import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
 import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -138,7 +140,9 @@ public class MainActivity extends AppCompatActivity {
     private static final int REQ_SHARED_ADD_FILES = 10004;
     private static final int REQ_SHARED_EXPORT_ZIP = 10005;
     private static final int REQ_SHARED_IMPORT_ZIP = 10006;
+    private static final int REQ_PLUGIN_MIC = 10007;
     private static final long SHARED_FEED_ARM_MS = 45_000L;
+    private static final String PLUGIN_SANDBOX_PROFILE = "plugin_sandbox";
     private static final long MIN_SPLASH_MS = 500;
     private static final long SPLASH_TIMEOUT_MS = 8000;
     private static final long POPUP_BRIDGE_TIMEOUT_MS = 15000;
@@ -319,6 +323,36 @@ public class MainActivity extends AppCompatActivity {
     private ActivityResultLauncher<String> backupExportLauncher;
     private ActivityResultLauncher<String[]> backupImportLauncher;
     private boolean pendingExportIncludeCreds = false;
+    private ActivityResultLauncher<String[]> importPluginZipLauncher;
+
+    // 扩展插件宿主状态（未启动插件时 WebView/语音对象全部为 null，零常驻内存）
+    private PluginManager pluginManager;
+    private View btnDrawerPlugins;
+    private ImageView drawerPluginsIcon;
+    private TextView drawerPluginsTitle;
+    private TextView drawerPluginsBadge;
+    private View pluginOverlay;
+    private View pluginHostBar;
+    private View pluginBarDivider;
+    private TextView pluginHostTitle;
+    private TextView btnPluginFuel;
+    private TextView btnPluginPeek;
+    private ImageButton btnPluginClose;
+    private FrameLayout pluginWebContainer;
+    private View btnReturnToPlugin;
+    private ImageView iconReturnToPlugin;
+    private TextView textReturnToPlugin;
+    private Dialog pluginManagerDialog;
+    private PluginManager.InstalledPlugin activePlugin;
+    private WebView activePluginWebView;
+    private PluginStorage activePluginStorage;
+    private PluginVoiceHelper activePluginVoice;
+    private boolean pluginPeekingMuse;
+    private long activeFuelAccountId = -1L;
+    private String activeFuelRequestId;
+    private String pendingPluginSttLang;
+    private volatile String cachedPluginContextJson = "{}";
+    private final List<String> fuelDebugLog = new ArrayList<>();
 
     private static final String UPDATE_DOWNLOAD_TOKEN = "__app_update__";
     /** 闲置 30 秒自动回收下载工作线程，不下载时零后台线程常驻 */
@@ -517,6 +551,45 @@ public class MainActivity extends AppCompatActivity {
                         launchApkInstaller(apk);
                     }
                 });
+        importPluginZipLauncher = registerForActivityResult(
+                new ActivityResultContracts.OpenDocument(), this::onPluginZipUriPicked);
+        pluginManager = new PluginManager(getFilesDir());
+        btnDrawerPlugins = findViewById(R.id.btnDrawerPlugins);
+        drawerPluginsIcon = findViewById(R.id.drawerPluginsIcon);
+        drawerPluginsTitle = findViewById(R.id.drawerPluginsTitle);
+        drawerPluginsBadge = findViewById(R.id.drawerPluginsBadge);
+        pluginOverlay = findViewById(R.id.pluginOverlay);
+        pluginHostBar = findViewById(R.id.pluginHostBar);
+        pluginBarDivider = findViewById(R.id.pluginBarDivider);
+        pluginHostTitle = findViewById(R.id.pluginHostTitle);
+        btnPluginFuel = findViewById(R.id.btnPluginFuel);
+        btnPluginPeek = findViewById(R.id.btnPluginPeek);
+        btnPluginClose = findViewById(R.id.btnPluginClose);
+        pluginWebContainer = findViewById(R.id.pluginWebContainer);
+        btnReturnToPlugin = findViewById(R.id.btnReturnToPlugin);
+        iconReturnToPlugin = findViewById(R.id.iconReturnToPlugin);
+        textReturnToPlugin = findViewById(R.id.textReturnToPlugin);
+        if (btnDrawerPlugins != null) {
+            btnDrawerPlugins.setOnClickListener(v -> {
+                if (drawerLayout != null && drawerLayout.isDrawerOpen(drawerContent)) {
+                    drawerLayout.closeDrawer(drawerContent);
+                }
+                showPluginManagerDialog();
+            });
+        }
+        if (btnPluginFuel != null) {
+            btnPluginFuel.setOnClickListener(v -> showPluginFuelPickerDialog(null));
+        }
+        if (btnPluginPeek != null) {
+            btnPluginPeek.setOnClickListener(v -> enterPluginPeekMode());
+        }
+        if (btnReturnToPlugin != null) {
+            btnReturnToPlugin.setOnClickListener(v -> exitPluginPeekMode());
+        }
+        if (btnPluginClose != null) {
+            btnPluginClose.setOnClickListener(v -> closeActivePlugin());
+        }
+        refreshDrawerPluginsEntry();
         if (btnPickDownloadDir != null) {
             btnPickDownloadDir.setOnClickListener(v -> openDownloadDirPicker());
         }
@@ -792,6 +865,56 @@ public class MainActivity extends AppCompatActivity {
         if (cmd.hasDelAccount && cmd.delAccountId >= 0 && store.findById(cmd.delAccountId) != null) {
             deleteAccount(cmd.delAccountId);
         }
+        if (cmd.pluginFuelMode != null) {
+            if ("demo".equalsIgnoreCase(cmd.pluginFuelMode)) {
+                store.setPluginFuelDemoMode(true);
+            } else if ("live".equalsIgnoreCase(cmd.pluginFuelMode)) {
+                store.setPluginFuelDemoMode(false);
+            }
+            refreshActivePluginFuelUi();
+        }
+        if (cmd.uninstallPlugin != null && !cmd.uninstallPlugin.trim().isEmpty()) {
+            String targetId = cmd.uninstallPlugin.trim();
+            if (activePlugin != null && targetId.equals(activePlugin.manifest.id)) {
+                closeActivePlugin();
+            }
+            boolean ok = pluginManager != null && pluginManager.uninstall(targetId, true);
+            Log.i("MusePlugin", "debug uninstall id=" + targetId + " ok=" + ok);
+            refreshDrawerPluginsEntry();
+        }
+        if (cmd.installPluginZip != null && !cmd.installPluginZip.trim().isEmpty()) {
+            final File zipFile = new File(cmd.installPluginZip.trim());
+            final String launchAfter = cmd.launchPlugin;
+            downloadExecutor.execute(() -> {
+                try {
+                    PluginManager.InstalledPlugin installed = pluginManager.installFromZipFile(zipFile, null);
+                    Log.i("MusePlugin", "debug install ok id=" + installed.manifest.id + " ver=" + installed.manifest.version);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        refreshDrawerPluginsEntry();
+                        toast(getString(R.string.pm_toast_installed, installed.manifest.displayName(isChineseUi())));
+                        if (launchAfter != null && !launchAfter.trim().isEmpty()) {
+                            launchPlugin(launchAfter.trim());
+                        } else if (cmd.openPlugins) {
+                            showPluginManagerDialog();
+                        }
+                    });
+                } catch (Exception e) {
+                    Log.w("MusePlugin", "debug install failed: " + e.getMessage());
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            toast(getString(R.string.pm_toast_install_failed, e.getMessage()));
+                        }
+                    });
+                }
+            });
+        } else {
+            if (cmd.launchPlugin != null && !cmd.launchPlugin.trim().isEmpty()) {
+                mainHandler.postDelayed(() -> launchPlugin(cmd.launchPlugin.trim()), 250L);
+            } else if (cmd.openPlugins) {
+                mainHandler.postDelayed(this::showPluginManagerDialog, 250L);
+            }
+        }
     }
 
     private void dumpAuthState() {
@@ -1054,6 +1177,29 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
+        // 扩展插件（按需下载，零内置游戏资源）
+        TextView gsPluginsSub = content.findViewById(R.id.gsPluginsSub);
+        TextView gsBtnPlugins = content.findViewById(R.id.gsBtnPlugins);
+        if (gsPluginsSub != null && pluginManager != null) {
+            List<PluginManager.InstalledPlugin> installed = pluginManager.listInstalled();
+            if (installed.isEmpty()) {
+                gsPluginsSub.setText(R.string.gs_plugins_sub_empty);
+            } else {
+                long totalBytes = 0L;
+                for (PluginManager.InstalledPlugin p : installed) {
+                    totalBytes += p.installedBytes + p.saveDataBytes;
+                }
+                gsPluginsSub.setText(getString(R.string.gs_plugins_sub_installed,
+                        installed.size(), MediaDownloadHelper.formatBytes(totalBytes)));
+            }
+        }
+        if (gsBtnPlugins != null) {
+            gsBtnPlugins.setOnClickListener(v -> {
+                dialog.dismiss();
+                showPluginManagerDialog();
+            });
+        }
+
         // 同步下载目录
         String treeUri = store.getDownloadTreeUri();
         boolean hasCustomDir = treeUri != null && !treeUri.isEmpty();
@@ -1119,7 +1265,8 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean shouldKeepInactiveWebViewAlive(long accountId) {
         return autoApproveLevel >= AutoApproveHelper.LEVEL_MULTI_ACCOUNT
-                || (taskBoardEnabled && taskBoard.hasRunningTask(accountId));
+                || (taskBoardEnabled && taskBoard.hasRunningTask(accountId))
+                || (activePlugin != null && activeFuelAccountId == accountId);
     }
 
     private void setAutoApproveLevel(int level) {
@@ -1374,6 +1521,34 @@ public class MainActivity extends AppCompatActivity {
         if (globalSettingsIcon != null) globalSettingsIcon.setImageTintList(ColorStateList.valueOf(textMuted));
         if (globalSettingsTitle != null) globalSettingsTitle.setTextColor(textPrimary);
         if (globalSettingsBadge != null) globalSettingsBadge.setTextColor(blue);
+        if (btnDrawerPlugins != null) {
+            btnDrawerPlugins.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_card));
+        }
+        if (drawerPluginsIcon != null) drawerPluginsIcon.setImageTintList(blueTint);
+        if (drawerPluginsTitle != null) drawerPluginsTitle.setTextColor(textPrimary);
+        if (drawerPluginsBadge != null) drawerPluginsBadge.setTextColor(blue);
+        if (pluginOverlay != null) pluginOverlay.setBackgroundColor(bg);
+        if (pluginHostBar != null) pluginHostBar.setBackgroundColor(railBg);
+        if (pluginBarDivider != null) pluginBarDivider.setBackgroundColor(ContextCompat.getColor(tc, R.color.line));
+        if (pluginHostTitle != null) pluginHostTitle.setTextColor(textPrimary);
+        if (btnPluginFuel != null) {
+            btnPluginFuel.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_editbtn));
+            btnPluginFuel.setTextColor(btnGrayText);
+        }
+        if (btnPluginPeek != null) {
+            btnPluginPeek.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_editbtn));
+            btnPluginPeek.setTextColor(btnGrayText);
+        }
+        if (btnPluginClose != null) {
+            btnPluginClose.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_rail_btn));
+            btnPluginClose.setImageTintList(iconPrimaryTint);
+        }
+        if (btnReturnToPlugin != null) {
+            btnReturnToPlugin.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_fab_muse));
+        }
+        if (iconReturnToPlugin != null) iconReturnToPlugin.setImageTintList(blueTint);
+        if (textReturnToPlugin != null) textReturnToPlugin.setTextColor(fabText);
+        dispatchPluginContextChanged();
         refreshGlobalSettingsBadgeUi();
         if (downloadDirCard != null) {
             downloadDirCard.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_card));
@@ -1641,6 +1816,9 @@ public class MainActivity extends AppCompatActivity {
                         view.evaluateJavascript(TaskProbeHelper.buildStartScript(), null);
                     }
                     onWebViewPoolPageFinished(view, a.id, url);
+                    if (activePlugin != null && a.id == activeFuelAccountId && !isPluginUsingDemoFuel()) {
+                        view.evaluateJavascript(MuseFuelHelper.buildFuelBridgeScript(), null);
+                    }
                 }
                 view.evaluateJavascript(MediaDownloadHelper.buildRevokeObjectUrlGuardScript(), null);
                 if (a.id != store.getCurrentId()) return;
@@ -1787,6 +1965,7 @@ public class MainActivity extends AppCompatActivity {
         wv.addJavascriptInterface(new MuseDownloadBridge(), "MuseDownload");
         wv.addJavascriptInterface(new MuseTaskBridge(a.id), "MuseTask");
         wv.addJavascriptInterface(new MusePoolBridge(a.id), "MusePool");
+        wv.addJavascriptInterface(new MuseFuelNativeBridge(a.id), "MuseFuelNative");
         final WebView downloadWebView = wv;
         wv.setDownloadListener((url, userAgent, contentDisposition, mimeType, length) ->
                 handleWebDownload(downloadWebView, a.id, url, userAgent, contentDisposition, mimeType));
@@ -2090,6 +2269,21 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
                                            @NonNull int[] grantResults) {
+        if (requestCode == REQ_PLUGIN_MIC) {
+            String lang = pendingPluginSttLang;
+            pendingPluginSttLang = null;
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED) {
+                if (activePluginVoice != null && lang != null) {
+                    activePluginVoice.startStt(lang);
+                }
+            } else {
+                toast(getString(R.string.toast_mic_denied));
+                dispatchPluginSttEvent("sttError", "", "ERROR_PERMISSIONS");
+                dispatchPluginSttEvent("sttEnd", "", "");
+            }
+            return;
+        }
         if (requestCode == REQ_WEB_PERMISSION && pendingPermissionRequest != null) {
             PermissionRequest req = pendingPermissionRequest;
             String[] candidates = pendingPermissionResources;
@@ -2207,6 +2401,7 @@ public class MainActivity extends AppCompatActivity {
         cancelDelayedEviction();
         resumeWebViewTimersIfNeeded();
         if (currentWebView != null) currentWebView.onResume();
+        if (activePluginWebView != null) activePluginWebView.onResume();
         // 元数据刷新不能依赖 Cookie 状态发生变化。
         store.reload();
         checkStoreNotice();
@@ -2221,6 +2416,13 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         if (currentWebView != null && autoApproveLevel < AutoApproveHelper.LEVEL_FULL_BACKGROUND) {
             currentWebView.onPause();
+        }
+        if (activePluginVoice != null) {
+            activePluginVoice.stopTts();
+            activePluginVoice.stopStt();
+        }
+        if (activePluginWebView != null) {
+            activePluginWebView.onPause();
         }
         // 只刷新存在存活 WebView 的账号 Cookie，避免遍历全部账号造成主线程无谓 IPC 与磁盘刷写
         try {
@@ -2333,6 +2535,9 @@ public class MainActivity extends AppCompatActivity {
             if (respectRunningTasks && taskBoardEnabled && taskBoard.hasRunningTask(id)) {
                 continue;
             }
+            if (activePlugin != null && id == activeFuelAccountId) {
+                continue;
+            }
             WebView removed = webViews.remove(id);
             if (removed != null) {
                 webLoaded.remove((int) id);
@@ -2359,6 +2564,7 @@ public class MainActivity extends AppCompatActivity {
             view.removeJavascriptInterface("MuseDownload");
             view.removeJavascriptInterface("MuseTask");
             view.removeJavascriptInterface("MusePool");
+            view.removeJavascriptInterface("MuseFuelNative");
             view.setWebChromeClient(null);
             view.setWebViewClient(new WebViewClient());
             view.setDownloadListener(null);
@@ -2374,6 +2580,14 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         exitCustomFullscreenVideo();
+        closeActivePlugin();
+        if (pluginManagerDialog != null) {
+            try {
+                pluginManagerDialog.dismiss();
+            } catch (Exception ignored) {
+            }
+            pluginManagerDialog = null;
+        }
         if (activeContextDialog != null) {
             try {
                 activeContextDialog.dismiss();
@@ -3772,6 +3986,14 @@ public class MainActivity extends AppCompatActivity {
     public void onBackPressed() {
         if (customFullscreenView != null) {
             exitCustomFullscreenVideo();
+        } else if (activePlugin != null && pluginOverlay != null && pluginOverlay.getVisibility() == View.VISIBLE) {
+            if (activePluginWebView != null && activePluginWebView.canGoBack()) {
+                activePluginWebView.goBack();
+            } else {
+                closeActivePlugin();
+            }
+        } else if (activePlugin != null && pluginPeekingMuse) {
+            exitPluginPeekMode();
         } else if (drawerLayout == null) {
             finish();
         } else if (fullscreen) {
@@ -4803,6 +5025,1111 @@ public class MainActivity extends AppCompatActivity {
         lp.leftMargin = dp(6);
         b.setLayoutParams(lp);
         return b;
+    }
+
+    // ---------- 扩展插件宿主（按需下载、独立沙箱、Muse 燃料桥接与原生语音） ----------
+
+    private boolean isChineseUi() {
+        String pref = store != null ? store.getLanguage() : LocaleHelper.LANG_SYSTEM;
+        if (LocaleHelper.LANG_ZH.equals(pref)) return true;
+        if (LocaleHelper.LANG_EN.equals(pref)) return false;
+        Locale loc = getResources().getConfiguration().getLocales().get(0);
+        return loc != null && "zh".equalsIgnoreCase(loc.getLanguage());
+    }
+
+    private void refreshDrawerPluginsEntry() {
+        if (btnDrawerPlugins == null || pluginManager == null) return;
+        List<PluginManager.InstalledPlugin> list = pluginManager.listInstalled();
+        if (list.isEmpty()) {
+            btnDrawerPlugins.setVisibility(View.GONE);
+            return;
+        }
+        btnDrawerPlugins.setVisibility(View.VISIBLE);
+        if (drawerPluginsBadge != null) {
+            drawerPluginsBadge.setText(getString(R.string.pm_drawer_badge_fmt, list.size()));
+        }
+    }
+
+    private Account resolvePluginFuelAccount() {
+        if (store == null) return null;
+        long preferred = store.getPluginFuelAccountId();
+        if (preferred >= 0) {
+            Account found = store.findById(preferred);
+            if (found != null) return found;
+        }
+        Account cur = store.findById(store.getCurrentId());
+        if (cur != null) return cur;
+        List<Account> all = store.all();
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    private boolean isPluginUsingDemoFuel() {
+        if (store == null || store.isPluginFuelDemoMode()) return true;
+        return resolvePluginFuelAccount() == null;
+    }
+
+    private String formatFuelSummary() {
+        if (store != null && store.isPluginFuelDemoMode()) {
+            return getString(R.string.pm_fuel_demo);
+        }
+        Account acc = resolvePluginFuelAccount();
+        if (acc == null) {
+            return getString(R.string.pm_fuel_none);
+        }
+        String st = getString(acc.logged ? R.string.status_logged : R.string.status_not_logged);
+        return getString(R.string.pm_fuel_account_fmt, acc.name, st);
+    }
+
+    private void refreshActivePluginFuelUi() {
+        if (btnPluginFuel != null) {
+            if (isPluginUsingDemoFuel()) {
+                btnPluginFuel.setText(R.string.pm_fuel_pill_demo);
+            } else {
+                Account acc = resolvePluginFuelAccount();
+                btnPluginFuel.setText(getString(R.string.pm_fuel_pill_live,
+                        acc != null ? acc.name : "Muse"));
+            }
+        }
+        dispatchPluginContextChanged();
+    }
+
+    private String buildPluginContextJson() {
+        JSONObject o = new JSONObject();
+        try {
+            boolean demo = isPluginUsingDemoFuel();
+            Account acc = demo ? null : resolvePluginFuelAccount();
+            o.put("pluginId", activePlugin != null ? activePlugin.manifest.id : "");
+            o.put("pluginVersion", activePlugin != null ? activePlugin.manifest.version : "");
+            o.put("bridgeVersion", PluginManifest.SUPPORTED_BRIDGE_VERSION);
+            o.put("platform", "android");
+            o.put("fuelMode", demo ? "demo" : "live");
+            o.put("accountId", acc != null ? acc.id : -1L);
+            o.put("accountName", acc != null ? acc.name : "");
+            o.put("accountLoggedIn", acc != null && acc.logged);
+            o.put("darkTheme", darkTheme);
+            o.put("language", isChineseUi() ? "zh" : "en");
+        } catch (Exception ignored) {
+        }
+        String json = o.toString();
+        cachedPluginContextJson = json;
+        return json;
+    }
+
+    private void dispatchPluginContextChanged() {
+        String ctxJson = buildPluginContextJson();
+        if (activePluginWebView == null) return;
+        try {
+            JSONObject ev = new JSONObject();
+            ev.put("event", "contextChanged");
+            ev.put("context", new JSONObject(ctxJson));
+            dispatchToPluginWebView(ev);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void dispatchToPluginWebView(JSONObject payload) {
+        if (payload == null) return;
+        final String js = MuseFuelHelper.buildDispatchToPluginScript(payload.toString());
+        runOnUiThread(() -> {
+            if (activePluginWebView != null && !isFinishing() && !isDestroyed()) {
+                try {
+                    activePluginWebView.evaluateJavascript(js, null);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
+    private void dispatchPluginTtsEvent(String eventName, String utteranceId, String errorMsg) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("event", eventName);
+            o.put("utteranceId", utteranceId != null ? utteranceId : "");
+            if (errorMsg != null) o.put("message", errorMsg);
+            dispatchToPluginWebView(o);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void dispatchPluginSttEvent(String eventName, String text, String errorCode) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("event", eventName);
+            if (text != null) o.put("text", text);
+            if (errorCode != null && !errorCode.isEmpty()) o.put("code", errorCode);
+            dispatchToPluginWebView(o);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void appendFuelLog(String line) {
+        synchronized (fuelDebugLog) {
+            if (fuelDebugLog.size() >= 30) fuelDebugLog.remove(0);
+            fuelDebugLog.add(line);
+        }
+        if (BuildConfig.DEBUG) {
+            Log.i("MuseFuel", line);
+        }
+    }
+
+    private void showPluginManagerDialog() {
+        if (isFinishing() || isDestroyed() || pluginManager == null) return;
+        if (pluginManagerDialog != null && pluginManagerDialog.isShowing()) {
+            try { pluginManagerDialog.dismiss(); } catch (Exception ignored) {}
+        }
+        Context tc = themedContext();
+        View content = LayoutInflater.from(tc).inflate(R.layout.dialog_plugins, null);
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(content);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            int width = Math.min((int) (getResources().getDisplayMetrics().widthPixels * 0.92f), dp(430));
+            dialog.getWindow().setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+
+        TextView pmBtnClose = content.findViewById(R.id.pmBtnClose);
+        TextView pmFuelSub = content.findViewById(R.id.pmFuelSub);
+        TextView pmBtnSwitchFuel = content.findViewById(R.id.pmBtnSwitchFuel);
+        TextView pmBtnImportZip = content.findViewById(R.id.pmBtnImportZip);
+        TextView pmBtnFetchCatalog = content.findViewById(R.id.pmBtnFetchCatalog);
+        TextView pmEmptyHint = content.findViewById(R.id.pmEmptyHint);
+        LinearLayout pmInstalledList = content.findViewById(R.id.pmInstalledList);
+        TextView pmCatalogHeader = content.findViewById(R.id.pmCatalogHeader);
+        TextView pmCatalogStatus = content.findViewById(R.id.pmCatalogStatus);
+        LinearLayout pmCatalogList = content.findViewById(R.id.pmCatalogList);
+
+        Runnable refreshFuelLabel = () -> {
+            if (pmFuelSub != null) pmFuelSub.setText(formatFuelSummary());
+        };
+        refreshFuelLabel.run();
+
+        Runnable[] renderInstalledHolder = new Runnable[1];
+        renderInstalledHolder[0] = () -> {
+            if (pmInstalledList == null) return;
+            pmInstalledList.removeAllViews();
+            List<PluginManager.InstalledPlugin> installed = pluginManager.listInstalled();
+            if (pmEmptyHint != null) {
+                pmEmptyHint.setVisibility(installed.isEmpty() ? View.VISIBLE : View.GONE);
+            }
+            boolean zh = isChineseUi();
+            Context c = themedContext();
+            int colorPrimary = ContextCompat.getColor(c, R.color.text_primary);
+            int colorMuted = ContextCompat.getColor(c, R.color.text_muted);
+            int colorBtnGray = ContextCompat.getColor(c, R.color.btn_gray_text);
+
+            for (PluginManager.InstalledPlugin p : installed) {
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_card));
+                card.setPadding(dp(12), dp(10), dp(12), dp(10));
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.bottomMargin = dp(8);
+                card.setLayoutParams(clp);
+
+                LinearLayout topRow = new LinearLayout(this);
+                topRow.setOrientation(LinearLayout.HORIZONTAL);
+                topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+                LinearLayout meta = new LinearLayout(this);
+                meta.setOrientation(LinearLayout.VERTICAL);
+                meta.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView title = new TextView(this);
+                title.setText(p.manifest.displayName(zh));
+                title.setTextColor(colorPrimary);
+                title.setTextSize(13.5f);
+                title.setTypeface(Typeface.DEFAULT_BOLD);
+                meta.addView(title);
+
+                TextView sub = new TextView(this);
+                sub.setText(getString(R.string.pm_size_fmt,
+                        p.manifest.version,
+                        MediaDownloadHelper.formatBytes(p.installedBytes),
+                        MediaDownloadHelper.formatBytes(p.saveDataBytes)));
+                sub.setTextColor(colorMuted);
+                sub.setTextSize(11f);
+                sub.setPadding(0, dp(2), 0, 0);
+                meta.addView(sub);
+
+                topRow.addView(meta);
+
+                TextView btnLaunch = new TextView(this);
+                btnLaunch.setText(R.string.pm_btn_launch);
+                btnLaunch.setTextColor(0xFFFFFFFF);
+                btnLaunch.setTextSize(11.5f);
+                btnLaunch.setTypeface(Typeface.DEFAULT_BOLD);
+                btnLaunch.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_blue_btn));
+                btnLaunch.setPadding(dp(12), dp(5), dp(12), dp(5));
+                btnLaunch.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    launchPlugin(p.manifest.id);
+                });
+                topRow.addView(btnLaunch);
+
+                TextView btnDel = new TextView(this);
+                btnDel.setText(R.string.pm_btn_uninstall);
+                btnDel.setTextColor(colorBtnGray);
+                btnDel.setTextSize(11.5f);
+                btnDel.setTypeface(Typeface.DEFAULT_BOLD);
+                btnDel.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_editbtn));
+                btnDel.setPadding(dp(10), dp(5), dp(10), dp(5));
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                dlp.leftMargin = dp(6);
+                btnDel.setLayoutParams(dlp);
+                btnDel.setOnClickListener(v -> confirmUninstallPlugin(p, () -> {
+                    refreshDrawerPluginsEntry();
+                    renderInstalledHolder[0].run();
+                }));
+                topRow.addView(btnDel);
+
+                card.addView(topRow);
+
+                String desc = p.manifest.displayDescription(zh);
+                if (desc != null && !desc.isEmpty()) {
+                    TextView descView = new TextView(this);
+                    descView.setText(desc);
+                    descView.setTextColor(colorMuted);
+                    descView.setTextSize(11.5f);
+                    descView.setPadding(0, dp(6), 0, 0);
+                    card.addView(descView);
+                }
+                pmInstalledList.addView(card);
+            }
+        };
+        renderInstalledHolder[0].run();
+
+        if (pmBtnSwitchFuel != null) {
+            pmBtnSwitchFuel.setOnClickListener(v -> showPluginFuelPickerDialog(refreshFuelLabel));
+        }
+        if (pmBtnImportZip != null) {
+            pmBtnImportZip.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (importPluginZipLauncher != null) {
+                    try {
+                        importPluginZipLauncher.launch(new String[]{
+                                "application/zip",
+                                "application/x-zip-compressed",
+                                "application/octet-stream",
+                                "*/*"
+                        });
+                    } catch (Exception e) {
+                        toast(getString(R.string.toast_no_filechooser));
+                    }
+                }
+            });
+        }
+        if (pmBtnFetchCatalog != null) {
+            pmBtnFetchCatalog.setOnClickListener(v -> {
+                if (pmCatalogHeader != null) pmCatalogHeader.setVisibility(View.VISIBLE);
+                if (pmCatalogList != null) {
+                    pmCatalogList.removeAllViews();
+                    pmCatalogList.setVisibility(View.GONE);
+                }
+                if (pmCatalogStatus != null) {
+                    pmCatalogStatus.setText(R.string.pm_catalog_loading);
+                    pmCatalogStatus.setVisibility(View.VISIBLE);
+                }
+                String catalogUrl = store != null ? store.getPluginCatalogUrl() : "";
+                String proxy = currentAccountProxy();
+                downloadExecutor.execute(() -> {
+                    try {
+                        List<PluginManager.CatalogEntry> entries = PluginManager.fetchCatalog(catalogUrl, proxy);
+                        runOnUiThread(() -> {
+                            if (!dialog.isShowing() || isFinishing() || isDestroyed()) return;
+                            if (entries.isEmpty()) {
+                                if (pmCatalogStatus != null) {
+                                    pmCatalogStatus.setText(R.string.pm_catalog_empty);
+                                    pmCatalogStatus.setVisibility(View.VISIBLE);
+                                }
+                                return;
+                            }
+                            if (pmCatalogStatus != null) pmCatalogStatus.setVisibility(View.GONE);
+                            if (pmCatalogList != null) {
+                                pmCatalogList.setVisibility(View.VISIBLE);
+                                renderCatalogEntries(pmCatalogList, entries, dialog, renderInstalledHolder[0]);
+                            }
+                        });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> {
+                            if (!dialog.isShowing() || isFinishing() || isDestroyed()) return;
+                            if (pmCatalogStatus != null) {
+                                pmCatalogStatus.setText(getString(R.string.pm_catalog_error,
+                                        e.getMessage() != null ? e.getMessage() : "network"));
+                                pmCatalogStatus.setVisibility(View.VISIBLE);
+                            }
+                        });
+                    }
+                });
+            });
+        }
+        if (pmBtnClose != null) pmBtnClose.setOnClickListener(v -> dialog.dismiss());
+        dialog.setOnDismissListener(d -> {
+            if (pluginManagerDialog == dialog) pluginManagerDialog = null;
+        });
+        pluginManagerDialog = dialog;
+        dialog.show();
+    }
+
+    private void renderCatalogEntries(
+            LinearLayout container,
+            List<PluginManager.CatalogEntry> entries,
+            Dialog parentDialog,
+            Runnable onInstalled) {
+        container.removeAllViews();
+        boolean zh = isChineseUi();
+        Context c = themedContext();
+        int colorPrimary = ContextCompat.getColor(c, R.color.text_primary);
+        int colorMuted = ContextCompat.getColor(c, R.color.text_muted);
+
+        for (PluginManager.CatalogEntry entry : entries) {
+            PluginManager.InstalledPlugin existing = pluginManager.getInstalled(entry.id);
+            boolean hasUpdate = existing != null
+                    && AppUpdateHelper.isNewerVersion(entry.version, existing.manifest.version);
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_card));
+            card.setPadding(dp(12), dp(10), dp(12), dp(10));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.bottomMargin = dp(8);
+            card.setLayoutParams(clp);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+
+            LinearLayout meta = new LinearLayout(this);
+            meta.setOrientation(LinearLayout.VERTICAL);
+            meta.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView name = new TextView(this);
+            name.setText(entry.displayName(zh));
+            name.setTextColor(colorPrimary);
+            name.setTextSize(13f);
+            name.setTypeface(Typeface.DEFAULT_BOLD);
+            meta.addView(name);
+
+            String sizePart = entry.sizeBytes > 0
+                    ? (" · " + MediaDownloadHelper.formatBytes(entry.sizeBytes)) : "";
+            TextView ver = new TextView(this);
+            ver.setText("v" + entry.version + sizePart);
+            ver.setTextColor(colorMuted);
+            ver.setTextSize(11f);
+            meta.addView(ver);
+            row.addView(meta);
+
+            TextView btn = new TextView(this);
+            btn.setTextSize(11.5f);
+            btn.setTypeface(Typeface.DEFAULT_BOLD);
+            btn.setPadding(dp(11), dp(5), dp(11), dp(5));
+            if (existing == null || hasUpdate) {
+                btn.setText(hasUpdate ? R.string.pm_btn_update : R.string.pm_btn_install);
+                btn.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_blue_btn));
+                btn.setTextColor(0xFFFFFFFF);
+                btn.setOnClickListener(v -> downloadAndInstallCatalogEntry(entry, btn, parentDialog, onInstalled));
+            } else {
+                btn.setText(R.string.pm_btn_installed);
+                btn.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_editbtn));
+                btn.setTextColor(ContextCompat.getColor(c, R.color.btn_gray_text));
+            }
+            row.addView(btn);
+            card.addView(row);
+
+            String desc = entry.displayDescription(zh);
+            if (!desc.isEmpty()) {
+                TextView dv = new TextView(this);
+                dv.setText(desc);
+                dv.setTextColor(colorMuted);
+                dv.setTextSize(11.5f);
+                dv.setPadding(0, dp(5), 0, 0);
+                card.addView(dv);
+            }
+            container.addView(card);
+        }
+    }
+
+    private void downloadAndInstallCatalogEntry(
+            PluginManager.CatalogEntry entry,
+            TextView actionBtn,
+            Dialog parentDialog,
+            Runnable onInstalled) {
+        actionBtn.setEnabled(false);
+        actionBtn.setText("…");
+        toast(getString(R.string.pm_toast_downloading, entry.displayName(isChineseUi())));
+        final String proxy = currentAccountProxy();
+        final File tmpZip = new File(new File(getCacheDir(), "plugins"), entry.id + "-" + entry.version + ".zip");
+        downloadExecutor.execute(() -> {
+            try {
+                PluginManager.downloadPluginZip(entry.downloadUrl, tmpZip, proxy, null);
+                PluginManager.InstalledPlugin installed = pluginManager.installFromZipFile(tmpZip, entry.sha256);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    refreshDrawerPluginsEntry();
+                    toast(getString(R.string.pm_toast_installed, installed.manifest.displayName(isChineseUi())));
+                    if (parentDialog.isShowing()) {
+                        actionBtn.setText(R.string.pm_btn_installed);
+                        actionBtn.setEnabled(false);
+                        if (onInstalled != null) onInstalled.run();
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    actionBtn.setEnabled(true);
+                    actionBtn.setText(R.string.pm_btn_install);
+                    toast(getString(R.string.pm_toast_install_failed,
+                            e.getMessage() != null ? e.getMessage() : "download error"));
+                });
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                tmpZip.delete();
+            }
+        });
+    }
+
+    private void onPluginZipUriPicked(Uri uri) {
+        if (uri == null || pluginManager == null) return;
+        downloadExecutor.execute(() -> {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("Cannot read selected file");
+                PluginManager.InstalledPlugin installed = pluginManager.installFromZip(in, null);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    refreshDrawerPluginsEntry();
+                    toast(getString(R.string.pm_toast_installed, installed.manifest.displayName(isChineseUi())));
+                    showPluginManagerDialog();
+                });
+            } catch (Exception e) {
+                Log.w("MusePlugin", "import zip failed: " + e.getMessage());
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        toast(getString(R.string.pm_toast_install_failed,
+                                e.getMessage() != null ? e.getMessage() : "invalid zip"));
+                    }
+                });
+            }
+        });
+    }
+
+    private void confirmUninstallPlugin(PluginManager.InstalledPlugin plugin, Runnable onDone) {
+        if (plugin == null) return;
+        boolean zh = isChineseUi();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(12), dp(22), dp(4));
+
+        TextView msg = new TextView(this);
+        msg.setText(getString(R.string.pm_uninstall_msg, plugin.manifest.displayName(zh)));
+        msg.setTextSize(13.5f);
+        box.addView(msg);
+
+        CheckBox cbDeleteData = new CheckBox(this);
+        cbDeleteData.setText(getString(R.string.pm_uninstall_delete_data,
+                MediaDownloadHelper.formatBytes(plugin.saveDataBytes)));
+        cbDeleteData.setChecked(false);
+        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cblp.topMargin = dp(10);
+        cbDeleteData.setLayoutParams(cblp);
+        box.addView(cbDeleteData);
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.pm_uninstall_title)
+                .setView(box)
+                .setNegativeButton(R.string.btn_cancel, null)
+                .setPositiveButton(R.string.pm_btn_uninstall, (d, w) -> {
+                    if (activePlugin != null && plugin.manifest.id.equals(activePlugin.manifest.id)) {
+                        closeActivePlugin();
+                    }
+                    pluginManager.uninstall(plugin.manifest.id, cbDeleteData.isChecked());
+                    toast(getString(R.string.pm_toast_uninstalled, plugin.manifest.displayName(zh)));
+                    if (onDone != null) onDone.run();
+                })
+                .show();
+    }
+
+    private void showPluginFuelPickerDialog(Runnable onChanged) {
+        if (store == null || isFinishing() || isDestroyed()) return;
+        List<Account> accounts = new ArrayList<>(store.all());
+        List<String> labels = new ArrayList<>();
+        labels.add(getString(R.string.pm_fuel_picker_demo));
+        for (Account a : accounts) {
+            String st = getString(a.logged ? R.string.status_logged : R.string.status_not_logged);
+            labels.add(getString(R.string.pm_fuel_account_fmt, a.name, st));
+        }
+        final int idxNewChat = activePlugin != null && !isPluginUsingDemoFuel() ? labels.size() : -1;
+        if (idxNewChat >= 0) labels.add(getString(R.string.pm_fuel_picker_new_chat));
+        final int idxDiag = activePlugin != null ? labels.size() : -1;
+        if (idxDiag >= 0) labels.add(getString(R.string.pm_fuel_picker_debug));
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.pm_fuel_picker_title)
+                .setItems(labels.toArray(new String[0]), (d, which) -> {
+                    if (which == 0) {
+                        store.setPluginFuelDemoMode(true);
+                        refreshActivePluginFuelUi();
+                        toast(getString(R.string.pm_toast_fuel_set, getString(R.string.pm_fuel_pill_demo)));
+                        if (onChanged != null) onChanged.run();
+                    } else if (which <= accounts.size()) {
+                        Account picked = accounts.get(which - 1);
+                        store.setPluginFuelDemoMode(false);
+                        store.setPluginFuelAccountId(picked.id);
+                        activeFuelAccountId = picked.id;
+                        if (activePlugin != null) {
+                            switchTo(picked.id, false);
+                        }
+                        refreshActivePluginFuelUi();
+                        toast(getString(R.string.pm_toast_fuel_set, picked.name));
+                        if (onChanged != null) onChanged.run();
+                    } else if (which == idxNewChat) {
+                        Account acc = resolvePluginFuelAccount();
+                        if (acc != null) {
+                            WebView fuelWv = ensureFuelWebViewReady(acc);
+                            if (fuelWv != null) {
+                                fuelWv.evaluateJavascript(MuseFuelHelper.buildFuelBridgeScript(), null);
+                                fuelWv.evaluateJavascript(MuseFuelHelper.buildFuelNewChatCall(), null);
+                                toast(getString(R.string.pm_toast_new_chat));
+                            }
+                        }
+                    } else if (which == idxDiag) {
+                        showFuelDiagnosticsDialog();
+                    }
+                })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+    }
+
+    private void showFuelDiagnosticsDialog() {
+        Account acc = resolvePluginFuelAccount();
+        WebView wv = acc != null ? webViews.get(acc.id) : null;
+        StringBuilder header = new StringBuilder();
+        header.append("Plugin: ").append(activePlugin != null ? activePlugin.manifest.id : "none").append('\n');
+        header.append("FuelMode: ").append(isPluginUsingDemoFuel() ? "demo" : "live").append('\n');
+        header.append("Account: ").append(acc != null ? (acc.name + " (#" + acc.id + ", logged=" + acc.logged + ")") : "none").append('\n');
+        synchronized (fuelDebugLog) {
+            header.append("\n--- Recent Fuel Events (").append(fuelDebugLog.size()).append(") ---\n");
+            for (String line : fuelDebugLog) {
+                header.append(line).append('\n');
+            }
+        }
+        if (wv == null) {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.plugin_diag_title)
+                    .setMessage(header.toString() + "\nFuel WebView: not created")
+                    .setPositiveButton(R.string.gs_done, null)
+                    .show();
+            return;
+        }
+        wv.evaluateJavascript(MuseFuelHelper.buildFuelBridgeScript(), null);
+        wv.evaluateJavascript("(function(){try{return window.__museFuelBridge?window.__museFuelBridge.diagnose():'no-bridge'}catch(e){return 'err:'+e}})()", res -> {
+            if (isFinishing() || isDestroyed()) return;
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.plugin_diag_title)
+                    .setMessage(header + "\n--- Muse DOM State ---\n" + res)
+                    .setPositiveButton(R.string.gs_done, null)
+                    .show();
+        });
+    }
+
+    private void launchPlugin(String pluginId) {
+        if (pluginManager == null || pluginOverlay == null || pluginWebContainer == null) return;
+        PluginManager.InstalledPlugin plugin = pluginManager.getInstalled(pluginId);
+        if (plugin == null) {
+            toast(getString(R.string.pm_toast_not_found, pluginId));
+            return;
+        }
+        closeActivePlugin();
+        if (pluginManagerDialog != null && pluginManagerDialog.isShowing()) {
+            try { pluginManagerDialog.dismiss(); } catch (Exception ignored) {}
+        }
+        if (drawerLayout != null && drawerLayout.isDrawerOpen(drawerContent)) {
+            drawerLayout.closeDrawer(drawerContent);
+        }
+
+        activePlugin = plugin;
+        activePluginStorage = pluginManager.openStorage(plugin.manifest.id);
+        activePluginVoice = new PluginVoiceHelper(this, new PluginVoiceHelper.Callback() {
+            @Override
+            public void onTtsEvent(String eventName, String utteranceId, String errorMsg) {
+                dispatchPluginTtsEvent(eventName, utteranceId, errorMsg);
+            }
+
+            @Override
+            public void onSttEvent(String eventName, String text, String errorCode) {
+                dispatchPluginSttEvent(eventName, text, errorCode);
+            }
+        });
+        pluginPeekingMuse = false;
+
+        if (!isPluginUsingDemoFuel()) {
+            Account fuelAcc = resolvePluginFuelAccount();
+            if (fuelAcc != null) {
+                activeFuelAccountId = fuelAcc.id;
+                ensureFuelWebViewReady(fuelAcc);
+            }
+        } else {
+            activeFuelAccountId = -1L;
+        }
+
+        final String expectedHost = PluginManager.virtualHost(plugin.manifest.id);
+        final String expectedOrigin = PluginManager.virtualOrigin(plugin.manifest.id);
+        final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
+                .setDomain(expectedHost)
+                .addPathHandler("/", new WebViewAssetLoader.InternalStoragePathHandler(this, plugin.installDir))
+                .build();
+
+        WebView wv = new WebView(this);
+        wv.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        wv.setBackgroundColor(0xFF090B0E);
+
+        WebSettings s = wv.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+
+        // 独立沙箱 Profile，与所有 muse.ai 账号隔离（绝不共享 Cookie/Storage/Cache）
+        try {
+            WebViewCompat.setProfile(wv, PLUGIN_SANDBOX_PROFILE);
+        } catch (Exception ignored) {
+        }
+
+        wv.addJavascriptInterface(new PluginHostNativeBridge(plugin.manifest.id), "__MuseHostNative");
+        final String shimScript = MuseFuelHelper.buildPluginHostShimScript(buildPluginContextJson());
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(wv, shimScript, Collections.singleton(expectedOrigin));
+        }
+
+        wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri u = request != null ? request.getUrl() : null;
+                if (u == null) return null;
+                String scheme = u.getScheme();
+                if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+                    return null;
+                }
+                if (expectedHost.equalsIgnoreCase(u.getHost())) {
+                    return assetLoader.shouldInterceptRequest(u);
+                }
+                // 严禁沙箱插件私自直连外部域名，所有 AI 能力均经 MusePluginHost 通道
+                return new WebResourceResponse("text/plain", "utf-8", 403, "Sandbox Blocked",
+                        Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request != null ? request.getUrl() : null;
+                return u == null || !expectedHost.equalsIgnoreCase(u.getHost());
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    view.evaluateJavascript(MuseFuelHelper.buildPluginHostShimScript(buildPluginContextJson()), null);
+                }
+                dispatchPluginContextChanged();
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                closeActivePlugin();
+                return true;
+            }
+        });
+
+        wv.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage cm) {
+                if (BuildConfig.DEBUG && cm != null) {
+                    Log.d("MusePluginJS", cm.messageLevel() + ": " + cm.message()
+                            + " (" + cm.sourceId() + ":" + cm.lineNumber() + ")");
+                }
+                return super.onConsoleMessage(cm);
+            }
+        });
+
+        activePluginWebView = wv;
+        pluginWebContainer.removeAllViews();
+        pluginWebContainer.addView(wv);
+        if (pluginHostTitle != null) {
+            pluginHostTitle.setText(plugin.manifest.displayName(isChineseUi()));
+        }
+        refreshActivePluginFuelUi();
+        pluginOverlay.setVisibility(View.VISIBLE);
+        if (btnReturnToPlugin != null) btnReturnToPlugin.setVisibility(View.GONE);
+        wv.loadUrl(PluginManager.virtualEntryUrl(plugin.manifest));
+        Log.i("MusePlugin", "launched id=" + plugin.manifest.id + " ver=" + plugin.manifest.version);
+    }
+
+    private void closeActivePlugin() {
+        if (activeFuelAccountId >= 0) {
+            WebView fuelWv = webViews != null ? webViews.get(activeFuelAccountId) : null;
+            if (fuelWv != null) {
+                try {
+                    fuelWv.evaluateJavascript(MuseFuelHelper.buildFuelStopScript(), null);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        activeFuelRequestId = null;
+        activeFuelAccountId = -1L;
+        pluginPeekingMuse = false;
+        activePlugin = null;
+        activePluginStorage = null;
+        pendingPluginSttLang = null;
+
+        if (activePluginVoice != null) {
+            activePluginVoice.release();
+            activePluginVoice = null;
+        }
+        if (activePluginWebView != null) {
+            WebView wv = activePluginWebView;
+            activePluginWebView = null;
+            try {
+                wv.stopLoading();
+                wv.removeJavascriptInterface("__MuseHostNative");
+                wv.setWebChromeClient(null);
+                wv.setWebViewClient(new WebViewClient());
+                if (pluginWebContainer != null) pluginWebContainer.removeView(wv);
+                wv.loadUrl("about:blank");
+                wv.removeAllViews();
+                wv.destroy();
+            } catch (Exception ignored) {
+            }
+        }
+        if (pluginOverlay != null) pluginOverlay.setVisibility(View.GONE);
+        if (btnReturnToPlugin != null) btnReturnToPlugin.setVisibility(View.GONE);
+    }
+
+    private void enterPluginPeekMode() {
+        if (activePlugin == null || pluginOverlay == null) return;
+        pluginPeekingMuse = true;
+        Account acc = resolvePluginFuelAccount();
+        if (acc != null && store != null && acc.id != store.getCurrentId()) {
+            switchTo(acc.id, false);
+        }
+        pluginOverlay.setVisibility(View.GONE);
+        if (btnReturnToPlugin != null) btnReturnToPlugin.setVisibility(View.VISIBLE);
+    }
+
+    private void exitPluginPeekMode() {
+        if (activePlugin == null || pluginOverlay == null) return;
+        pluginPeekingMuse = false;
+        pluginOverlay.setVisibility(View.VISIBLE);
+        if (btnReturnToPlugin != null) btnReturnToPlugin.setVisibility(View.GONE);
+        refreshLogged(false);
+        refreshActivePluginFuelUi();
+    }
+
+    private WebView ensureFuelWebViewReady(Account fuelAcc) {
+        if (fuelAcc == null) return null;
+        activeFuelAccountId = fuelAcc.id;
+        if (store != null && store.getCurrentId() != fuelAcc.id) {
+            switchTo(fuelAcc.id, false);
+        }
+        WebView wv = getOrCreateWebView(fuelAcc);
+        if (wv != null) {
+            wv.onResume();
+        }
+        return wv;
+    }
+
+    private void handlePluginSendTurn(String requestId, String prompt, boolean newChat, String stopMarker) {
+        if (activePlugin == null || activePluginWebView == null) return;
+        if (isPluginUsingDemoFuel()) {
+            emitFuelErrorToPlugin(requestId, "DEMO_MODE", "Offline demo fuel is selected");
+            return;
+        }
+        Account fuelAcc = resolvePluginFuelAccount();
+        if (fuelAcc == null) {
+            emitFuelErrorToPlugin(requestId, "NO_ACCOUNT", "No Muse account configured");
+            return;
+        }
+        WebView fuelWv = ensureFuelWebViewReady(fuelAcc);
+        if (fuelWv == null) {
+            emitFuelErrorToPlugin(requestId, "WEBVIEW_UNAVAILABLE", "Cannot initialize Muse WebView");
+            return;
+        }
+        activeFuelRequestId = requestId;
+        appendFuelLog("send req=" + requestId + " acc=" + fuelAcc.name + " newChat=" + newChat + " len=" + (prompt != null ? prompt.length() : 0));
+
+        Runnable dispatchSend = () -> {
+            if (!requestId.equals(activeFuelRequestId) || activePlugin == null) return;
+            fuelWv.evaluateJavascript(MuseFuelHelper.buildFuelBridgeScript(), null);
+            fuelWv.evaluateJavascript(MuseFuelHelper.buildFuelSendCall(requestId, prompt, stopMarker), null);
+        };
+
+        if (newChat) {
+            fuelWv.evaluateJavascript(MuseFuelHelper.buildFuelBridgeScript(), null);
+            fuelWv.evaluateJavascript(MuseFuelHelper.buildFuelNewChatCall(), res -> {
+                if ("\"stay\"".equals(res)) {
+                    dispatchSend.run();
+                } else {
+                    mainHandler.postDelayed(dispatchSend, 650L);
+                }
+            });
+        } else {
+            dispatchSend.run();
+        }
+    }
+
+    private void handlePluginCancelTurn() {
+        activeFuelRequestId = null;
+        if (activeFuelAccountId >= 0) {
+            WebView fuelWv = webViews != null ? webViews.get(activeFuelAccountId) : null;
+            if (fuelWv != null) {
+                fuelWv.evaluateJavascript(MuseFuelHelper.buildFuelStopScript(), null);
+            }
+        }
+    }
+
+    private void emitFuelErrorToPlugin(String requestId, String code, String message) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("event", "fuelError");
+            o.put("requestId", requestId != null ? requestId : "");
+            o.put("code", code != null ? code : "FUEL_ERROR");
+            o.put("message", message != null ? message : "");
+            dispatchToPluginWebView(o);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private final class MuseFuelNativeBridge {
+        private final long accountId;
+
+        MuseFuelNativeBridge(long accountId) {
+            this.accountId = accountId;
+        }
+
+        @JavascriptInterface
+        public void onFuelEvent(String rawJson) {
+            if (rawJson == null || rawJson.isEmpty()) return;
+            runOnUiThread(() -> {
+                if (activePlugin == null || activePluginWebView == null || accountId != activeFuelAccountId) {
+                    return;
+                }
+                try {
+                    JSONObject msg = new JSONObject(rawJson);
+                    String type = msg.optString("type", "");
+                    String reqId = msg.optString("requestId", "");
+                    if (!reqId.equals(activeFuelRequestId)) return;
+
+                    if ("sent".equals(type)) {
+                        appendFuelLog("sent ok req=" + reqId);
+                        return;
+                    }
+                    if ("delta".equals(type)) {
+                        JSONObject out = new JSONObject();
+                        out.put("event", "fuelDelta");
+                        out.put("requestId", reqId);
+                        out.put("text", msg.optString("text", ""));
+                        dispatchToPluginWebView(out);
+                        return;
+                    }
+                    if ("done".equals(type)) {
+                        activeFuelRequestId = null;
+                        String text = msg.optString("text", "");
+                        long dur = msg.optLong("durationMs", 0L);
+                        appendFuelLog("done req=" + reqId + " chars=" + text.length() + " ms=" + dur);
+                        JSONObject out = new JSONObject();
+                        out.put("event", "fuelDone");
+                        out.put("requestId", reqId);
+                        out.put("text", text);
+                        out.put("fuelMode", "live");
+                        out.put("durationMs", dur);
+                        out.put("truncated", msg.optBoolean("truncated", false));
+                        dispatchToPluginWebView(out);
+                        return;
+                    }
+                    if ("error".equals(type)) {
+                        activeFuelRequestId = null;
+                        String code = msg.optString("code", "FUEL_ERROR");
+                        String errMsg = msg.optString("message", "");
+                        String debug = msg.optString("debug", "");
+                        appendFuelLog("err req=" + reqId + " code=" + code + " " + errMsg
+                                + (debug.isEmpty() ? "" : " | " + debug));
+                        emitFuelErrorToPlugin(reqId, code, errMsg);
+                    }
+                } catch (Exception e) {
+                    appendFuelLog("parse err: " + e.getMessage());
+                }
+            });
+        }
+    }
+
+    private final class PluginHostNativeBridge {
+        private final String pluginId;
+
+        PluginHostNativeBridge(String pluginId) {
+            this.pluginId = pluginId;
+        }
+
+        private boolean isCurrent() {
+            return activePlugin != null && pluginId.equals(activePlugin.manifest.id);
+        }
+
+        @JavascriptInterface
+        public String getContextJson() {
+            return cachedPluginContextJson;
+        }
+
+        @JavascriptInterface
+        public String startSession(String optsJson) {
+            JSONObject res = new JSONObject();
+            try {
+                boolean newChat = false;
+                if (optsJson != null && !optsJson.isEmpty()) {
+                    newChat = new JSONObject(optsJson).optBoolean("newChat", false);
+                }
+                final boolean doNewChat = newChat;
+                runOnUiThread(() -> {
+                    if (!isCurrent()) return;
+                    if (!isPluginUsingDemoFuel()) {
+                        Account acc = resolvePluginFuelAccount();
+                        WebView wv = ensureFuelWebViewReady(acc);
+                        if (wv != null && doNewChat) {
+                            wv.evaluateJavascript(MuseFuelHelper.buildFuelBridgeScript(), null);
+                            wv.evaluateJavascript(MuseFuelHelper.buildFuelNewChatCall(), null);
+                        }
+                    }
+                });
+                res.put("ok", true);
+                res.put("fuelMode", isPluginUsingDemoFuel() ? "demo" : "live");
+            } catch (Exception ignored) {
+            }
+            return res.toString();
+        }
+
+        @JavascriptInterface
+        public void sendTurn(String requestId, String prompt, boolean newChat) {
+            sendTurnWithMarker(requestId, prompt, newChat, "");
+        }
+
+        @JavascriptInterface
+        public void sendTurnWithMarker(String requestId, String prompt, boolean newChat, String stopMarker) {
+            runOnUiThread(() -> {
+                if (!isCurrent()) return;
+                handlePluginSendTurn(requestId, prompt, newChat, stopMarker);
+            });
+        }
+
+        @JavascriptInterface
+        public void cancelTurn() {
+            runOnUiThread(() -> {
+                if (!isCurrent()) return;
+                handlePluginCancelTurn();
+            });
+        }
+
+        @JavascriptInterface
+        public void peekMuseChat() {
+            runOnUiThread(() -> {
+                if (isCurrent()) enterPluginPeekMode();
+            });
+        }
+
+        @JavascriptInterface
+        public void openFuelPicker() {
+            runOnUiThread(() -> {
+                if (isCurrent()) showPluginFuelPickerDialog(null);
+            });
+        }
+
+        @JavascriptInterface
+        public void closePlugin() {
+            runOnUiThread(() -> {
+                if (isCurrent()) closeActivePlugin();
+            });
+        }
+
+        @JavascriptInterface
+        public String storageGet(String key) {
+            PluginStorage st = activePluginStorage;
+            return (isCurrent() && st != null) ? st.get(key) : null;
+        }
+
+        @JavascriptInterface
+        public boolean storageSet(String key, String value) {
+            PluginStorage st = activePluginStorage;
+            return isCurrent() && st != null && st.set(key, value);
+        }
+
+        @JavascriptInterface
+        public boolean storageRemove(String key) {
+            PluginStorage st = activePluginStorage;
+            return isCurrent() && st != null && st.remove(key);
+        }
+
+        @JavascriptInterface
+        public boolean storageClear() {
+            PluginStorage st = activePluginStorage;
+            return isCurrent() && st != null && st.clear();
+        }
+
+        @JavascriptInterface
+        public boolean ttsIsAvailable() {
+            PluginVoiceHelper vh = activePluginVoice;
+            return isCurrent() && vh != null && vh.isTtsAvailable();
+        }
+
+        @JavascriptInterface
+        public String ttsListVoicesJson() {
+            PluginVoiceHelper vh = activePluginVoice;
+            return (isCurrent() && vh != null) ? vh.listVoicesJson() : "[]";
+        }
+
+        @JavascriptInterface
+        public boolean ttsSpeak(String utteranceId, String text, String optsJson) {
+            PluginVoiceHelper vh = activePluginVoice;
+            return isCurrent() && vh != null && vh.speak(utteranceId, text, optsJson);
+        }
+
+        @JavascriptInterface
+        public void ttsStop() {
+            PluginVoiceHelper vh = activePluginVoice;
+            if (isCurrent() && vh != null) vh.stopTts();
+        }
+
+        @JavascriptInterface
+        public boolean sttIsAvailable() {
+            PluginVoiceHelper vh = activePluginVoice;
+            return isCurrent() && vh != null && vh.isSttAvailable();
+        }
+
+        @JavascriptInterface
+        public boolean sttStart(String langTag) {
+            if (!isCurrent() || activePluginVoice == null || !activePluginVoice.isSttAvailable()) {
+                return false;
+            }
+            runOnUiThread(() -> {
+                if (!isCurrent() || activePluginVoice == null) return;
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    pendingPluginSttLang = langTag;
+                    ActivityCompat.requestPermissions(MainActivity.this,
+                            new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PLUGIN_MIC);
+                    return;
+                }
+                activePluginVoice.startStt(langTag);
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public void sttStop() {
+            PluginVoiceHelper vh = activePluginVoice;
+            if (isCurrent() && vh != null) vh.stopStt();
+        }
     }
 
     // ---------- 其他 ----------

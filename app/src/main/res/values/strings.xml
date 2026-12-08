@@ -245,7 +245,6 @@
     <string name="task_default_summary_waiting">Waiting for review confirmation</string>
     <string name="task_default_summary_done">Response completed</string>
     <string name="task_default_summary_evicted">Page hibernated; tap to view latest status</string>
-
     <!-- Local Shared Space (Multi-account zero-login handoff) -->
     <string name="tab_shared">Shared</string>
     <string name="tab_shared_count">Shared (%d)</string>
@@ -441,4 +440,53 @@
     <string name="pool_bar_weekly_short_fmt">%1$s · %2$d%%</string>
     <string name="pool_bar_balance_short_fmt">%1$s · Balance</string>
     <string name="pool_bar_empty_short_fmt">%1$s · 0%%</string>
+
+    <!-- Plugins -->
+    <string name="gs_plugins_title">Plugins (On-Demand)</string>
+    <string name="gs_plugins_sub_empty">No plugins installed · Zero resource or background overhead</string>
+    <string name="gs_plugins_sub_installed">%1$d installed · %2$s used</string>
+    <string name="gs_plugins_manage">Manage</string>
+    <string name="pm_title">Plugin Manager</string>
+    <string name="pm_drawer_entry">Plugins</string>
+    <string name="pm_drawer_badge_fmt">%d</string>
+    <string name="pm_fuel_title">AI Fuel Account</string>
+    <string name="pm_fuel_switch">Switch</string>
+    <string name="pm_fuel_demo">Offline Demo (No Muse quota used)</string>
+    <string name="pm_fuel_account_fmt">%1$s (%2$s)</string>
+    <string name="pm_fuel_none">No Muse account yet (Offline Demo)</string>
+    <string name="pm_fuel_pill_demo">Demo</string>
+    <string name="pm_fuel_pill_live">Fuel: %s</string>
+    <string name="pm_fuel_picker_title">Select Plugin AI Fuel</string>
+    <string name="pm_fuel_picker_demo">Offline Demo Mode (No quota used)</string>
+    <string name="pm_fuel_picker_debug">Inspect Muse Bridge Diagnostics</string>
+    <string name="pm_fuel_picker_new_chat">Start Fresh Muse Chat</string>
+    <string name="pm_import_zip">Import Local .zip</string>
+    <string name="pm_fetch_catalog">Online Catalog</string>
+    <string name="pm_section_installed">Installed</string>
+    <string name="pm_section_catalog">Available Online</string>
+    <string name="pm_empty_hint">No plugins installed yet.\nThe app ships with zero bundled game assets — import a .zip package or browse the online catalog on demand.</string>
+    <string name="pm_footnote">Plugins run in an isolated sandbox without access to account cookies or proxy passwords. Live AI turns consume quota from the selected Muse account (a secondary account is recommended).</string>
+    <string name="pm_btn_launch">Launch</string>
+    <string name="pm_btn_uninstall">Uninstall</string>
+    <string name="pm_btn_install">Install</string>
+    <string name="pm_btn_update">Update</string>
+    <string name="pm_btn_installed">Installed</string>
+    <string name="pm_size_fmt">v%1$s · App %2$s · Save %3$s</string>
+    <string name="pm_catalog_loading">Fetching plugin catalog…</string>
+    <string name="pm_catalog_empty">No compatible plugins in catalog yet.</string>
+    <string name="pm_catalog_error">Failed to fetch catalog: %s</string>
+    <string name="pm_uninstall_title">Uninstall Plugin</string>
+    <string name="pm_uninstall_msg">Remove %s and free its installed files?</string>
+    <string name="pm_uninstall_delete_data">Also delete plugin save data (%s)</string>
+    <string name="pm_toast_installed">Plugin installed: %s</string>
+    <string name="pm_toast_install_failed">Plugin install failed: %s</string>
+    <string name="pm_toast_uninstalled">Plugin uninstalled: %s</string>
+    <string name="pm_toast_downloading">Downloading plugin: %s</string>
+    <string name="pm_toast_fuel_set">Plugin fuel set to: %s</string>
+    <string name="pm_toast_new_chat">Started a fresh Muse chat</string>
+    <string name="pm_toast_not_found">Plugin not installed: %s</string>
+    <string name="plugin_btn_peek">Muse Chat</string>
+    <string name="plugin_btn_return">Return to Plugin</string>
+    <string name="plugin_btn_close">Close plugin</string>
+    <string name="plugin_diag_title">Muse Fuel Bridge Diagnostics</string>
 </resources>
