@@ -29,7 +29,9 @@ public final class PluginManifest {
     public final String nameEn;
     public final String version;
     public final int bridgeVersion;
+    public final String platform;
     public final String entry;
+    public final String thumbnail;
     public final String description;
     public final String descriptionEn;
     public final String author;
@@ -46,18 +48,68 @@ public final class PluginManifest {
             String descriptionEn,
             String author,
             List<String> permissions) {
+        this(id, name, nameEn, version, bridgeVersion, "multi", entry, "",
+                description, descriptionEn, author, permissions);
+    }
+
+    public PluginManifest(
+            String id,
+            String name,
+            String nameEn,
+            String version,
+            int bridgeVersion,
+            String platform,
+            String entry,
+            String thumbnail,
+            String description,
+            String descriptionEn,
+            String author,
+            List<String> permissions) {
         this.id = id;
         this.name = name;
         this.nameEn = nameEn;
         this.version = version;
         this.bridgeVersion = bridgeVersion;
+        this.platform = normalizePlatform(platform);
         this.entry = entry;
+        this.thumbnail = thumbnail == null ? "" : thumbnail;
         this.description = description;
         this.descriptionEn = descriptionEn;
         this.author = author;
         this.permissions = permissions == null
                 ? Collections.emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(permissions));
+    }
+
+    public static String normalizePlatform(String raw) {
+        if (raw == null) return "multi";
+        String p = raw.trim().toLowerCase(Locale.ROOT);
+        if ("mobile".equals(p) || "desktop".equals(p) || "multi".equals(p)) {
+            return p;
+        }
+        return "multi";
+    }
+
+    public static boolean isSafeThumbnailPath(String path) {
+        if (!isSafeRelativePath(path)) return false;
+        String lower = path.trim().toLowerCase(Locale.ROOT);
+        return lower.endsWith(".png") || lower.endsWith(".jpg")
+                || lower.endsWith(".jpeg") || lower.endsWith(".webp");
+    }
+
+    public static String formatPlatformLabel(String platform, boolean zh) {
+        String p = normalizePlatform(platform);
+        if ("mobile".equals(p)) return zh ? "仅手机" : "Mobile Only";
+        if ("desktop".equals(p)) return zh ? "仅 PC" : "PC Only";
+        return zh ? "PC / 手机" : "PC · Mobile";
+    }
+
+    public boolean isMobileCompatible() {
+        return !"desktop".equals(platform);
+    }
+
+    public String displayPlatformLabel(boolean zh) {
+        return formatPlatformLabel(platform, zh);
     }
 
     public static boolean isValidId(String id) {
@@ -124,6 +176,10 @@ public final class PluginManifest {
             throw new IllegalArgumentException("Invalid plugin entry: " + entry);
         }
 
+        String platform = normalizePlatform(obj.optString("platform", "multi"));
+        String rawThumb = obj.optString("thumbnail", "").trim();
+        String thumbnail = isSafeThumbnailPath(rawThumb) ? rawThumb : "";
+
         String description = obj.optString("description", "").trim();
         String descriptionEn = obj.optString("descriptionEn", "").trim();
         if (descriptionEn.isEmpty()) descriptionEn = description;
@@ -141,7 +197,7 @@ public final class PluginManifest {
         }
 
         return new PluginManifest(
-                id, name, nameEn, version, bridgeVersion, entry,
+                id, name, nameEn, version, bridgeVersion, platform, entry, thumbnail,
                 description, descriptionEn, author, perms);
     }
 
@@ -165,7 +221,9 @@ public final class PluginManifest {
             o.put("nameEn", nameEn);
             o.put("version", version);
             o.put("bridgeVersion", bridgeVersion);
+            o.put("platform", platform);
             o.put("entry", entry);
+            if (!thumbnail.isEmpty()) o.put("thumbnail", thumbnail);
             o.put("description", description);
             o.put("descriptionEn", descriptionEn);
             o.put("author", author);

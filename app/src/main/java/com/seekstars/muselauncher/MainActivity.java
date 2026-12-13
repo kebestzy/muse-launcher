@@ -14,7 +14,9 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -37,6 +39,7 @@ import android.text.TextWatcher;
 import android.text.style.ForegroundColorSpan;
 import android.util.Base64;
 import android.util.Log;
+import android.util.LruCache;
 import android.util.SparseArray;
 import android.view.DragEvent;
 import android.view.Gravity;
@@ -45,6 +48,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -327,6 +331,7 @@ public class MainActivity extends AppCompatActivity {
 
     // 扩展插件宿主状态（未启动插件时 WebView/语音对象全部为 null，零常驻内存）
     private PluginManager pluginManager;
+    private final LruCache<String, Bitmap> pluginThumbCache = new LruCache<>(24);
     private View btnDrawerPlugins;
     private ImageView drawerPluginsIcon;
     private TextView drawerPluginsTitle;
@@ -5195,9 +5200,13 @@ public class MainActivity extends AppCompatActivity {
         TextView pmBtnFetchCatalog = content.findViewById(R.id.pmBtnFetchCatalog);
         TextView pmEmptyHint = content.findViewById(R.id.pmEmptyHint);
         LinearLayout pmInstalledList = content.findViewById(R.id.pmInstalledList);
-        TextView pmCatalogHeader = content.findViewById(R.id.pmCatalogHeader);
+        TextView pmFilterAll = content.findViewById(R.id.pmFilterAll);
+        TextView pmFilterMobile = content.findViewById(R.id.pmFilterMobile);
         TextView pmCatalogStatus = content.findViewById(R.id.pmCatalogStatus);
         LinearLayout pmCatalogList = content.findViewById(R.id.pmCatalogList);
+
+        final List<PluginManager.CatalogEntry> loadedCatalog = new ArrayList<>();
+        final boolean[] mobileOnlyFilter = new boolean[]{false};
 
         Runnable refreshFuelLabel = () -> {
             if (pmFuelSub != null) pmFuelSub.setText(formatFuelSummary());
@@ -5205,6 +5214,48 @@ public class MainActivity extends AppCompatActivity {
         refreshFuelLabel.run();
 
         Runnable[] renderInstalledHolder = new Runnable[1];
+        Runnable[] applyCatalogFilter = new Runnable[1];
+
+        Runnable updateFilterButtons = () -> {
+            Context c = themedContext();
+            int grayText = ContextCompat.getColor(c, R.color.btn_gray_text);
+            if (pmFilterAll != null) {
+                pmFilterAll.setBackground(ContextCompat.getDrawable(c,
+                        mobileOnlyFilter[0] ? R.drawable.bg_editbtn : R.drawable.bg_blue_btn));
+                pmFilterAll.setTextColor(mobileOnlyFilter[0] ? grayText : 0xFFFFFFFF);
+            }
+            if (pmFilterMobile != null) {
+                pmFilterMobile.setBackground(ContextCompat.getDrawable(c,
+                        mobileOnlyFilter[0] ? R.drawable.bg_blue_btn : R.drawable.bg_editbtn));
+                pmFilterMobile.setTextColor(mobileOnlyFilter[0] ? 0xFFFFFFFF : grayText);
+            }
+        };
+
+        applyCatalogFilter[0] = () -> {
+            if (pmCatalogList == null) return;
+            List<PluginManager.CatalogEntry> filtered = new ArrayList<>();
+            for (PluginManager.CatalogEntry e : loadedCatalog) {
+                if (!mobileOnlyFilter[0] || e.isMobileCompatible()) {
+                    filtered.add(e);
+                }
+            }
+            if (filtered.isEmpty()) {
+                pmCatalogList.removeAllViews();
+                pmCatalogList.setVisibility(View.GONE);
+                if (pmCatalogStatus != null) {
+                    pmCatalogStatus.setText(R.string.pm_catalog_empty);
+                    pmCatalogStatus.setVisibility(View.VISIBLE);
+                }
+            } else {
+                if (pmCatalogStatus != null) pmCatalogStatus.setVisibility(View.GONE);
+                pmCatalogList.setVisibility(View.VISIBLE);
+                renderCatalogEntries(pmCatalogList, filtered, dialog, () -> {
+                    renderInstalledHolder[0].run();
+                    applyCatalogFilter[0].run();
+                });
+            }
+        };
+
         renderInstalledHolder[0] = () -> {
             if (pmInstalledList == null) return;
             pmInstalledList.removeAllViews();
@@ -5222,7 +5273,7 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout card = new LinearLayout(this);
                 card.setOrientation(LinearLayout.VERTICAL);
                 card.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_card));
-                card.setPadding(dp(12), dp(10), dp(12), dp(10));
+                card.setPadding(dp(11), dp(10), dp(11), dp(10));
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 clp.bottomMargin = dp(8);
@@ -5231,6 +5282,17 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout topRow = new LinearLayout(this);
                 topRow.setOrientation(LinearLayout.HORIZONTAL);
                 topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+                // Local 16:9 compact thumbnail preview (88x50dp)
+                FrameLayout thumbWrap = createRoundedThumbFrame(dp(88), dp(50), dp(8), p.manifest.id, p.manifest.displayName(zh));
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(88), dp(50));
+                tlp.rightMargin = dp(10);
+                thumbWrap.setLayoutParams(tlp);
+                File localThumb = PluginManager.getInstalledThumbnailFile(p);
+                if (localThumb != null) {
+                    loadLocalThumbInto(thumbWrap, localThumb);
+                }
+                topRow.addView(thumbWrap);
 
                 LinearLayout meta = new LinearLayout(this);
                 meta.setOrientation(LinearLayout.VERTICAL);
@@ -5241,7 +5303,25 @@ public class MainActivity extends AppCompatActivity {
                 title.setTextColor(colorPrimary);
                 title.setTextSize(13.5f);
                 title.setTypeface(Typeface.DEFAULT_BOLD);
+                title.setMaxLines(1);
+                title.setEllipsize(TextUtils.TruncateAt.END);
                 meta.addView(title);
+
+                LinearLayout badgeRow = new LinearLayout(this);
+                badgeRow.setOrientation(LinearLayout.HORIZONTAL);
+                badgeRow.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams brp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                brp.topMargin = dp(3);
+                badgeRow.setLayoutParams(brp);
+                badgeRow.addView(createPlatformBadgeView(p.manifest.platform, zh, false));
+
+                TextView verText = new TextView(this);
+                verText.setText("  v" + p.manifest.version);
+                verText.setTextColor(colorMuted);
+                verText.setTextSize(10.5f);
+                badgeRow.addView(verText);
+                meta.addView(badgeRow);
 
                 TextView sub = new TextView(this);
                 sub.setText(getString(R.string.pm_size_fmt,
@@ -5249,42 +5329,13 @@ public class MainActivity extends AppCompatActivity {
                         MediaDownloadHelper.formatBytes(p.installedBytes),
                         MediaDownloadHelper.formatBytes(p.saveDataBytes)));
                 sub.setTextColor(colorMuted);
-                sub.setTextSize(11f);
+                sub.setTextSize(10.5f);
                 sub.setPadding(0, dp(2), 0, 0);
+                sub.setMaxLines(1);
+                sub.setEllipsize(TextUtils.TruncateAt.END);
                 meta.addView(sub);
 
                 topRow.addView(meta);
-
-                TextView btnLaunch = new TextView(this);
-                btnLaunch.setText(R.string.pm_btn_launch);
-                btnLaunch.setTextColor(0xFFFFFFFF);
-                btnLaunch.setTextSize(11.5f);
-                btnLaunch.setTypeface(Typeface.DEFAULT_BOLD);
-                btnLaunch.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_blue_btn));
-                btnLaunch.setPadding(dp(12), dp(5), dp(12), dp(5));
-                btnLaunch.setOnClickListener(v -> {
-                    dialog.dismiss();
-                    launchPlugin(p.manifest.id);
-                });
-                topRow.addView(btnLaunch);
-
-                TextView btnDel = new TextView(this);
-                btnDel.setText(R.string.pm_btn_uninstall);
-                btnDel.setTextColor(colorBtnGray);
-                btnDel.setTextSize(11.5f);
-                btnDel.setTypeface(Typeface.DEFAULT_BOLD);
-                btnDel.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_editbtn));
-                btnDel.setPadding(dp(10), dp(5), dp(10), dp(5));
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                dlp.leftMargin = dp(6);
-                btnDel.setLayoutParams(dlp);
-                btnDel.setOnClickListener(v -> confirmUninstallPlugin(p, () -> {
-                    refreshDrawerPluginsEntry();
-                    renderInstalledHolder[0].run();
-                }));
-                topRow.addView(btnDel);
-
                 card.addView(topRow);
 
                 String desc = p.manifest.displayDescription(zh);
@@ -5293,13 +5344,107 @@ public class MainActivity extends AppCompatActivity {
                     descView.setText(desc);
                     descView.setTextColor(colorMuted);
                     descView.setTextSize(11.5f);
-                    descView.setPadding(0, dp(6), 0, 0);
+                    descView.setMaxLines(2);
+                    descView.setEllipsize(TextUtils.TruncateAt.END);
+                    descView.setPadding(0, dp(7), 0, 0);
                     card.addView(descView);
                 }
+
+                LinearLayout actionRow = new LinearLayout(this);
+                actionRow.setOrientation(LinearLayout.HORIZONTAL);
+                actionRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams arp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                arp.topMargin = dp(8);
+                actionRow.setLayoutParams(arp);
+
+                TextView btnDel = new TextView(this);
+                btnDel.setText(R.string.pm_btn_uninstall);
+                btnDel.setTextColor(colorBtnGray);
+                btnDel.setTextSize(11.5f);
+                btnDel.setTypeface(Typeface.DEFAULT_BOLD);
+                btnDel.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_editbtn));
+                btnDel.setPadding(dp(11), dp(5), dp(11), dp(5));
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                dlp.rightMargin = dp(7);
+                btnDel.setLayoutParams(dlp);
+                btnDel.setOnClickListener(v -> confirmUninstallPlugin(p, () -> {
+                    refreshDrawerPluginsEntry();
+                    renderInstalledHolder[0].run();
+                    if (!loadedCatalog.isEmpty()) applyCatalogFilter[0].run();
+                }));
+                actionRow.addView(btnDel);
+
+                TextView btnLaunch = new TextView(this);
+                btnLaunch.setText(R.string.pm_btn_launch);
+                btnLaunch.setTextColor(0xFFFFFFFF);
+                btnLaunch.setTextSize(11.5f);
+                btnLaunch.setTypeface(Typeface.DEFAULT_BOLD);
+                btnLaunch.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_blue_btn));
+                btnLaunch.setPadding(dp(14), dp(5), dp(14), dp(5));
+                btnLaunch.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    launchPlugin(p.manifest.id);
+                });
+                actionRow.addView(btnLaunch);
+
+                card.addView(actionRow);
                 pmInstalledList.addView(card);
             }
         };
         renderInstalledHolder[0].run();
+
+        Runnable fetchCatalogAction = () -> {
+            if (pmCatalogList != null) {
+                pmCatalogList.removeAllViews();
+                pmCatalogList.setVisibility(View.GONE);
+            }
+            if (pmCatalogStatus != null) {
+                pmCatalogStatus.setText(R.string.pm_catalog_loading);
+                pmCatalogStatus.setVisibility(View.VISIBLE);
+            }
+            String catalogUrl = store != null ? store.getPluginCatalogUrl() : "";
+            String proxy = currentAccountProxy();
+            downloadExecutor.execute(() -> {
+                try {
+                    List<PluginManager.CatalogEntry> entries = PluginManager.fetchCatalog(catalogUrl, proxy);
+                    runOnUiThread(() -> {
+                        if (!dialog.isShowing() || isFinishing() || isDestroyed()) return;
+                        loadedCatalog.clear();
+                        loadedCatalog.addAll(entries);
+                        applyCatalogFilter[0].run();
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        if (!dialog.isShowing() || isFinishing() || isDestroyed()) return;
+                        if (pmCatalogStatus != null) {
+                            pmCatalogStatus.setText(getString(R.string.pm_catalog_error,
+                                    e.getMessage() != null ? e.getMessage() : "network"));
+                            pmCatalogStatus.setVisibility(View.VISIBLE);
+                        }
+                    });
+                }
+            });
+        };
+
+        if (pmFilterAll != null) {
+            pmFilterAll.setOnClickListener(v -> {
+                if (!mobileOnlyFilter[0]) return;
+                mobileOnlyFilter[0] = false;
+                updateFilterButtons.run();
+                if (!loadedCatalog.isEmpty()) applyCatalogFilter[0].run();
+            });
+        }
+        if (pmFilterMobile != null) {
+            pmFilterMobile.setOnClickListener(v -> {
+                if (mobileOnlyFilter[0]) return;
+                mobileOnlyFilter[0] = true;
+                updateFilterButtons.run();
+                if (!loadedCatalog.isEmpty()) applyCatalogFilter[0].run();
+            });
+        }
+        updateFilterButtons.run();
 
         if (pmBtnSwitchFuel != null) {
             pmBtnSwitchFuel.setOnClickListener(v -> showPluginFuelPickerDialog(refreshFuelLabel));
@@ -5322,48 +5467,7 @@ public class MainActivity extends AppCompatActivity {
             });
         }
         if (pmBtnFetchCatalog != null) {
-            pmBtnFetchCatalog.setOnClickListener(v -> {
-                if (pmCatalogHeader != null) pmCatalogHeader.setVisibility(View.VISIBLE);
-                if (pmCatalogList != null) {
-                    pmCatalogList.removeAllViews();
-                    pmCatalogList.setVisibility(View.GONE);
-                }
-                if (pmCatalogStatus != null) {
-                    pmCatalogStatus.setText(R.string.pm_catalog_loading);
-                    pmCatalogStatus.setVisibility(View.VISIBLE);
-                }
-                String catalogUrl = store != null ? store.getPluginCatalogUrl() : "";
-                String proxy = currentAccountProxy();
-                downloadExecutor.execute(() -> {
-                    try {
-                        List<PluginManager.CatalogEntry> entries = PluginManager.fetchCatalog(catalogUrl, proxy);
-                        runOnUiThread(() -> {
-                            if (!dialog.isShowing() || isFinishing() || isDestroyed()) return;
-                            if (entries.isEmpty()) {
-                                if (pmCatalogStatus != null) {
-                                    pmCatalogStatus.setText(R.string.pm_catalog_empty);
-                                    pmCatalogStatus.setVisibility(View.VISIBLE);
-                                }
-                                return;
-                            }
-                            if (pmCatalogStatus != null) pmCatalogStatus.setVisibility(View.GONE);
-                            if (pmCatalogList != null) {
-                                pmCatalogList.setVisibility(View.VISIBLE);
-                                renderCatalogEntries(pmCatalogList, entries, dialog, renderInstalledHolder[0]);
-                            }
-                        });
-                    } catch (Exception e) {
-                        runOnUiThread(() -> {
-                            if (!dialog.isShowing() || isFinishing() || isDestroyed()) return;
-                            if (pmCatalogStatus != null) {
-                                pmCatalogStatus.setText(getString(R.string.pm_catalog_error,
-                                        e.getMessage() != null ? e.getMessage() : "network"));
-                                pmCatalogStatus.setVisibility(View.VISIBLE);
-                            }
-                        });
-                    }
-                });
-            });
+            pmBtnFetchCatalog.setOnClickListener(v -> fetchCatalogAction.run());
         }
         if (pmBtnClose != null) pmBtnClose.setOnClickListener(v -> dialog.dismiss());
         dialog.setOnDismissListener(d -> {
@@ -5371,6 +5475,139 @@ public class MainActivity extends AppCompatActivity {
         });
         pluginManagerDialog = dialog;
         dialog.show();
+        // Auto-load online catalog storefront on open
+        fetchCatalogAction.run();
+    }
+
+    private TextView createPlatformBadgeView(String platform, boolean zh, boolean overlayStyle) {
+        String norm = PluginManifest.normalizePlatform(platform);
+        int bgColor;
+        int fgColor;
+        if ("mobile".equals(norm)) {
+            bgColor = overlayStyle ? 0xD91D4ED8 : 0x262563EB;
+            fgColor = overlayStyle ? 0xFFFFFFFF : 0xFF60A5FA;
+        } else if ("desktop".equals(norm)) {
+            bgColor = overlayStyle ? 0xD9B45309 : 0x26D97706;
+            fgColor = overlayStyle ? 0xFFFFFFFF : 0xFFFBBF24;
+        } else {
+            bgColor = overlayStyle ? 0xD9047857 : 0x2610B981;
+            fgColor = overlayStyle ? 0xFFFFFFFF : 0xFF34D399;
+        }
+        TextView pill = new TextView(this);
+        pill.setText(PluginManifest.formatPlatformLabel(norm, zh));
+        pill.setTextColor(fgColor);
+        pill.setTextSize(10f);
+        pill.setTypeface(Typeface.DEFAULT_BOLD);
+        pill.setPadding(dp(7), dp(2), dp(7), dp(2));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(99));
+        bg.setColor(bgColor);
+        pill.setBackground(bg);
+        return pill;
+    }
+
+    private FrameLayout createRoundedThumbFrame(int widthPx, int heightPx, int radiusPx, String seedId, String label) {
+        FrameLayout box = new FrameLayout(this);
+        box.setLayoutParams(new LinearLayout.LayoutParams(widthPx, heightPx));
+        int hash = Math.abs((seedId != null ? seedId : "muse").hashCode());
+        int[][] palettes = new int[][]{
+                {0xFF16222E, 0xFF0E1722},
+                {0xFF1B2432, 0xFF10151F},
+                {0xFF1F1D2B, 0xFF12101A},
+                {0xFF152524, 0xFF0D1717}
+        };
+        int[] grad = palettes[hash % palettes.length];
+        GradientDrawable placeholderBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, grad);
+        placeholderBg.setCornerRadius(radiusPx);
+        box.setBackground(placeholderBg);
+        box.setClipToOutline(true);
+        box.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radiusPx);
+            }
+        });
+
+        TextView fallback = new TextView(this);
+        String ch = (label != null && !label.isEmpty()) ? label.substring(0, 1) : "M";
+        fallback.setText(ch);
+        fallback.setTextColor(0x55FFFFFF);
+        fallback.setTextSize(heightPx > dp(80) ? 28f : 18f);
+        fallback.setTypeface(Typeface.DEFAULT_BOLD);
+        fallback.setGravity(Gravity.CENTER);
+        fallback.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        box.addView(fallback);
+
+        ImageView img = new ImageView(this);
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        img.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        img.setTag("thumb_image");
+        box.addView(img);
+        return box;
+    }
+
+    private void loadLocalThumbInto(FrameLayout thumbWrap, File file) {
+        ImageView img = thumbWrap.findViewWithTag("thumb_image");
+        if (img == null || file == null) return;
+        String key = "local:" + file.getAbsolutePath() + ":" + file.lastModified();
+        Bitmap cached = pluginThumbCache.get(key);
+        if (cached != null && !cached.isRecycled()) {
+            img.setImageBitmap(cached);
+            return;
+        }
+        downloadExecutor.execute(() -> {
+            Bitmap bmp = BitmapFactory.decodeFile(file.getAbsolutePath());
+            if (bmp != null) {
+                pluginThumbCache.put(key, bmp);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) img.setImageBitmap(bmp);
+                });
+            }
+        });
+    }
+
+    private void loadRemoteThumbInto(FrameLayout thumbWrap, String thumbUrl, String cacheId) {
+        ImageView img = thumbWrap.findViewWithTag("thumb_image");
+        if (img == null || thumbUrl == null || thumbUrl.isEmpty()) return;
+        Bitmap cached = pluginThumbCache.get(thumbUrl);
+        if (cached != null && !cached.isRecycled()) {
+            img.setImageBitmap(cached);
+            return;
+        }
+        final String proxy = currentAccountProxy();
+        final File diskDir = new File(getCacheDir(), "plugin_thumbs");
+        final File diskFile = new File(diskDir, Math.abs(thumbUrl.hashCode()) + "_" + cacheId + ".img");
+        downloadExecutor.execute(() -> {
+            try {
+                Bitmap bmp = null;
+                if (diskFile.isFile() && diskFile.length() > 0) {
+                    bmp = BitmapFactory.decodeFile(diskFile.getAbsolutePath());
+                }
+                if (bmp == null) {
+                    byte[] raw = PluginManager.fetchThumbnailBytes(thumbUrl, proxy);
+                    bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                    if (bmp != null) {
+                        //noinspection ResultOfMethodCallIgnored
+                        diskDir.mkdirs();
+                        try (FileOutputStream fos = new FileOutputStream(diskFile)) {
+                            fos.write(raw);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+                if (bmp != null) {
+                    final Bitmap ready = bmp;
+                    pluginThumbCache.put(thumbUrl, ready);
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed()) img.setImageBitmap(ready);
+                    });
+                }
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     private void renderCatalogEntries(
@@ -5392,40 +5629,102 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_card));
-            card.setPadding(dp(12), dp(10), dp(12), dp(10));
+            card.setPadding(dp(10), dp(10), dp(10), dp(12));
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            clp.bottomMargin = dp(8);
+            clp.bottomMargin = dp(10);
             card.setLayoutParams(clp);
+
+            // 16:9 Rounded Cover Banner with floating platform badge & version pill
+            FrameLayout banner = createRoundedThumbFrame(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(152), dp(10), entry.id, entry.displayName(zh));
+            if (!entry.thumbnailUrl.isEmpty()) {
+                loadRemoteThumbInto(banner, entry.thumbnailUrl, entry.id);
+            }
+
+            // Bottom subtle dark scrim for contrast
+            View scrim = new View(this);
+            GradientDrawable scrimBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x44000000, 0x00000000, 0x77000000});
+            scrim.setBackground(scrimBg);
+            scrim.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            banner.addView(scrim);
+
+            // Top-left floating platform pill (PC / 手机, 仅手机, 仅 PC)
+            TextView platBadge = createPlatformBadgeView(entry.platform, zh, true);
+            FrameLayout.LayoutParams pbp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START);
+            pbp.setMargins(dp(8), dp(8), 0, 0);
+            platBadge.setLayoutParams(pbp);
+            banner.addView(platBadge);
+
+            // Top-right floating version pill
+            TextView verPill = new TextView(this);
+            verPill.setText("v" + entry.version);
+            verPill.setTextColor(0xFFFFFFFF);
+            verPill.setTextSize(10f);
+            verPill.setTypeface(Typeface.DEFAULT_BOLD);
+            verPill.setPadding(dp(7), dp(2), dp(7), dp(2));
+            GradientDrawable vbg = new GradientDrawable();
+            vbg.setCornerRadius(dp(99));
+            vbg.setColor(0xB30F172A);
+            verPill.setBackground(vbg);
+            FrameLayout.LayoutParams vpp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.END);
+            vpp.setMargins(0, dp(8), dp(8), 0);
+            verPill.setLayoutParams(vpp);
+            banner.addView(verPill);
+
+            card.addView(banner);
 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.topMargin = dp(10);
+            row.setLayoutParams(rlp);
 
             LinearLayout meta = new LinearLayout(this);
             meta.setOrientation(LinearLayout.VERTICAL);
             meta.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            meta.setPadding(0, 0, dp(8), 0);
 
             TextView name = new TextView(this);
             name.setText(entry.displayName(zh));
             name.setTextColor(colorPrimary);
-            name.setTextSize(13f);
+            name.setTextSize(14f);
             name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setMaxLines(1);
+            name.setEllipsize(TextUtils.TruncateAt.END);
             meta.addView(name);
 
-            String sizePart = entry.sizeBytes > 0
-                    ? (" · " + MediaDownloadHelper.formatBytes(entry.sizeBytes)) : "";
-            TextView ver = new TextView(this);
-            ver.setText("v" + entry.version + sizePart);
-            ver.setTextColor(colorMuted);
-            ver.setTextSize(11f);
-            meta.addView(ver);
+            StringBuilder metaLine = new StringBuilder();
+            if (!entry.author.isEmpty()) {
+                metaLine.append(entry.author);
+            }
+            if (entry.sizeBytes > 0) {
+                if (metaLine.length() > 0) metaLine.append(" · ");
+                metaLine.append(MediaDownloadHelper.formatBytes(entry.sizeBytes));
+            }
+            if (metaLine.length() > 0) {
+                TextView sub = new TextView(this);
+                sub.setText(metaLine.toString());
+                sub.setTextColor(colorMuted);
+                sub.setTextSize(11f);
+                sub.setPadding(0, dp(2), 0, 0);
+                meta.addView(sub);
+            }
             row.addView(meta);
 
             TextView btn = new TextView(this);
             btn.setTextSize(11.5f);
             btn.setTypeface(Typeface.DEFAULT_BOLD);
-            btn.setPadding(dp(11), dp(5), dp(11), dp(5));
+            btn.setPadding(dp(12), dp(6), dp(12), dp(6));
             if (existing == null || hasUpdate) {
                 btn.setText(hasUpdate ? R.string.pm_btn_update : R.string.pm_btn_install);
                 btn.setBackground(ContextCompat.getDrawable(c, R.drawable.bg_blue_btn));
@@ -5445,9 +5744,22 @@ public class MainActivity extends AppCompatActivity {
                 dv.setText(desc);
                 dv.setTextColor(colorMuted);
                 dv.setTextSize(11.5f);
-                dv.setPadding(0, dp(5), 0, 0);
+                dv.setMaxLines(2);
+                dv.setEllipsize(TextUtils.TruncateAt.END);
+                dv.setLineSpacing(dp(2), 1f);
+                dv.setPadding(0, dp(6), 0, 0);
                 card.addView(dv);
             }
+
+            if (!entry.isMobileCompatible()) {
+                TextView warn = new TextView(this);
+                warn.setText("⚠ " + getString(R.string.pm_desktop_only_hint));
+                warn.setTextColor(0xFFF59E0B);
+                warn.setTextSize(10.5f);
+                warn.setPadding(0, dp(5), 0, 0);
+                card.addView(warn);
+            }
+
             container.addView(card);
         }
     }

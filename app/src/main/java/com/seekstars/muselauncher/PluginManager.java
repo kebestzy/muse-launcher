@@ -65,23 +65,36 @@ public final class PluginManager {
         public final String nameEn;
         public final String version;
         public final int bridgeVersion;
+        public final String platform;
+        public final String author;
         public final String description;
         public final String descriptionEn;
         public final String downloadUrl;
+        public final String thumbnailUrl;
         public final String sha256;
         public final long sizeBytes;
 
         public CatalogEntry(String id, String name, String nameEn, String version, int bridgeVersion,
                             String description, String descriptionEn, String downloadUrl,
                             String sha256, long sizeBytes) {
+            this(id, name, nameEn, version, bridgeVersion, "multi", "",
+                    description, descriptionEn, downloadUrl, "", sha256, sizeBytes);
+        }
+
+        public CatalogEntry(String id, String name, String nameEn, String version, int bridgeVersion,
+                            String platform, String author, String description, String descriptionEn,
+                            String downloadUrl, String thumbnailUrl, String sha256, long sizeBytes) {
             this.id = id;
             this.name = name;
             this.nameEn = nameEn;
             this.version = version;
             this.bridgeVersion = bridgeVersion;
+            this.platform = PluginManifest.normalizePlatform(platform);
+            this.author = author == null ? "" : author;
             this.description = description;
             this.descriptionEn = descriptionEn;
             this.downloadUrl = downloadUrl;
+            this.thumbnailUrl = thumbnailUrl == null ? "" : thumbnailUrl;
             this.sha256 = sha256;
             this.sizeBytes = sizeBytes;
         }
@@ -92,6 +105,14 @@ public final class PluginManager {
 
         public String displayDescription(boolean zh) {
             return zh ? description : (descriptionEn.isEmpty() ? description : descriptionEn);
+        }
+
+        public String displayPlatformLabel(boolean zh) {
+            return PluginManifest.formatPlatformLabel(platform, zh);
+        }
+
+        public boolean isMobileCompatible() {
+            return !"desktop".equals(platform);
         }
     }
 
@@ -347,14 +368,18 @@ public final class PluginManager {
                 if (bridgeVersion < 1 || bridgeVersion > PluginManifest.SUPPORTED_BRIDGE_VERSION) continue;
                 String nameEn = o.optString("nameEn", "").trim();
                 if (nameEn.isEmpty()) nameEn = name;
+                String platform = PluginManifest.normalizePlatform(o.optString("platform", "multi"));
+                String author = o.optString("author", "").trim();
                 String desc = o.optString("description", "").trim();
                 String descEn = o.optString("descriptionEn", "").trim();
                 if (descEn.isEmpty()) descEn = desc;
+                String thumbUrl = o.optString("thumbnailUrl", "").trim();
+                if (!thumbUrl.startsWith("https://")) thumbUrl = "";
                 String sha256 = o.optString("sha256", "").trim();
                 long sizeBytes = Math.max(0L, o.optLong("sizeBytes", 0L));
                 result.add(new CatalogEntry(
-                        id, name, nameEn, version, bridgeVersion,
-                        desc, descEn, url, sha256, sizeBytes));
+                        id, name, nameEn, version, bridgeVersion, platform, author,
+                        desc, descEn, url, thumbUrl, sha256, sizeBytes));
             }
             return result;
         } catch (Exception e) {
@@ -399,6 +424,54 @@ public final class PluginManager {
             }
             String json = new String(out.toByteArray(), StandardCharsets.UTF_8);
             return parseCatalogJson(json);
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    /** 返回已安装插件的本地缩略图文件（若 manifest 声明且真实存在）。 */
+    public static File getInstalledThumbnailFile(InstalledPlugin plugin) {
+        if (plugin == null || plugin.manifest == null || plugin.installDir == null) return null;
+        String rel = plugin.manifest.thumbnail;
+        if (rel == null || rel.isEmpty() || !PluginManifest.isSafeThumbnailPath(rel)) return null;
+        File f = new File(plugin.installDir, rel);
+        return (f.isFile() && f.length() > 0 && f.length() <= 512 * 1024) ? f : null;
+    }
+
+    /** 下载远程缩略图字节（限制 512 KB，优先账号代理、失败回退直连）。 */
+    public static byte[] fetchThumbnailBytes(String thumbUrl, String proxyUrl) throws IOException {
+        if (thumbUrl == null || !thumbUrl.startsWith("https://")) {
+            throw new IOException("Thumbnail URL must use HTTPS");
+        }
+        IOException firstErr = null;
+        if (proxyUrl != null && !proxyUrl.trim().isEmpty()) {
+            try {
+                return fetchThumbnailOnce(thumbUrl, proxyUrl.trim());
+            } catch (IOException e) {
+                firstErr = e;
+            }
+        }
+        try {
+            return fetchThumbnailOnce(thumbUrl, null);
+        } catch (IOException directErr) {
+            throw firstErr != null ? firstErr : directErr;
+        }
+    }
+
+    private static byte[] fetchThumbnailOnce(String url, String proxyUrl) throws IOException {
+        HttpURLConnection conn = AppUpdateHelper.openConnectionWithRedirects(
+                url, proxyUrl, "image/png, image/jpeg, image/webp, image/*", 8000, 12000);
+        try (InputStream in = conn.getInputStream()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream(16384);
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+                if (out.size() > 512 * 1024) {
+                    throw new IOException("Thumbnail exceeds 512 KB limit");
+                }
+            }
+            return out.toByteArray();
         } finally {
             conn.disconnect();
         }

@@ -197,5 +197,32 @@ public class PluginManagerTest {
         assertEquals("night-watch", list.get(0).id);
         assertEquals("Night Watch", list.get(0).displayName(false));
         assertEquals(43000L, list.get(0).sizeBytes);
+        assertEquals("multi", list.get(0).platform);
+        assertEquals("", list.get(0).thumbnailUrl);
+    }
+
+    @Test
+    public void parseCatalogAndManifest_parsesPlatformThumbnailAndAuthor() {
+        String mfJson = "{\"id\":\"hadal-rescue\",\"name\":\"海沟3800\",\"version\":\"0.3.5\",\"platform\":\"mobile\",\"entry\":\"index.html\",\"thumbnail\":\"thumbnail.png\",\"author\":\"seekstars306\"}";
+        PluginManifest mf = PluginManifest.parse(mfJson);
+        assertEquals("mobile", mf.platform);
+        assertEquals("thumbnail.png", mf.thumbnail);
+        assertTrue(mf.isMobileCompatible());
+        assertEquals("仅手机", mf.displayPlatformLabel(true));
+
+        String catJson = "{\"plugins\":["
+                + "{\"id\":\"hadal-rescue\",\"name\":\"海沟\",\"version\":\"0.3.5\",\"bridgeVersion\":1,\"platform\":\"mobile\",\"author\":\"seekstars306\",\"downloadUrl\":\"https://example.com/h.zip\",\"thumbnailUrl\":\"https://example.com/h.png\",\"sizeBytes\":92710},"
+                + "{\"id\":\"pc-tool\",\"name\":\"PC工具\",\"version\":\"1.0.0\",\"bridgeVersion\":1,\"platform\":\"desktop\",\"downloadUrl\":\"https://example.com/p.zip\",\"thumbnailUrl\":\"http://insecure.example/x.png\"}"
+                + "]}";
+        List<PluginManager.CatalogEntry> list = PluginManager.parseCatalogJson(catJson);
+        assertEquals(2, list.size());
+        assertEquals("mobile", list.get(0).platform);
+        assertEquals("https://example.com/h.png", list.get(0).thumbnailUrl);
+        assertEquals("seekstars306", list.get(0).author);
+        assertTrue(list.get(0).isMobileCompatible());
+        assertEquals("desktop", list.get(1).platform);
+        assertEquals("", list.get(1).thumbnailUrl); // non-HTTPS thumbnail rejected
+        assertFalse(list.get(1).isMobileCompatible());
+        assertEquals("仅 PC", list.get(1).displayPlatformLabel(true));
     }
 }

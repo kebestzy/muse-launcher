@@ -461,9 +461,12 @@
     <string name="pm_fuel_picker_debug">查看燃料桥接诊断信息</string>
     <string name="pm_fuel_picker_new_chat">在燃料账号开启新对话</string>
     <string name="pm_import_zip">导入本地包 (.zip)</string>
-    <string name="pm_fetch_catalog">在线插件库</string>
+    <string name="pm_fetch_catalog">刷新在线插件库</string>
+    <string name="pm_filter_all">全部</string>
+    <string name="pm_filter_mobile">适配手机</string>
+    <string name="pm_desktop_only_hint">主要适配 PC 端，手机端操作体验可能受限</string>
     <string name="pm_section_installed">已安装插件</string>
-    <string name="pm_section_catalog">在线可用插件</string>
+    <string name="pm_section_catalog">在线插件市场</string>
     <string name="pm_empty_hint">尚未安装任何插件。\n主程序零内置游戏资源，可导入本地 .zip 插件包，或点击“在线插件库”按需下载。</string>
     <string name="pm_footnote">插件运行在独立沙箱中，无法访问任何账号 Cookie 或代理密码。启用真实 AI 对话时会消耗所选 Muse 账号的每周额度（建议选用副号）。</string>
     <string name="pm_btn_launch">启动</string>

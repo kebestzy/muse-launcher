@@ -461,9 +461,12 @@
     <string name="pm_fuel_picker_debug">Inspect Muse Bridge Diagnostics</string>
     <string name="pm_fuel_picker_new_chat">Start Fresh Muse Chat</string>
     <string name="pm_import_zip">Import Local .zip</string>
-    <string name="pm_fetch_catalog">Online Catalog</string>
+    <string name="pm_fetch_catalog">Refresh Catalog</string>
+    <string name="pm_filter_all">All</string>
+    <string name="pm_filter_mobile">Mobile Ready</string>
+    <string name="pm_desktop_only_hint">Optimized for PC — mobile layout may be cramped</string>
     <string name="pm_section_installed">Installed</string>
-    <string name="pm_section_catalog">Available Online</string>
+    <string name="pm_section_catalog">Plugin Market</string>
     <string name="pm_empty_hint">No plugins installed yet.\nThe app ships with zero bundled game assets — import a .zip package or browse the online catalog on demand.</string>
     <string name="pm_footnote">Plugins run in an isolated sandbox without access to account cookies or proxy passwords. Live AI turns consume quota from the selected Muse account (a secondary account is recommended).</string>
     <string name="pm_btn_launch">Launch</string>
