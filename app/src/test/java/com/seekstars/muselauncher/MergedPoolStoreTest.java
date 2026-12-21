@@ -398,7 +398,7 @@ public class MergedPoolStoreTest {
 
         String handoffId = MergedPoolStore.buildHandoffPrompt(
                 "Tim", transcriptId, Collections.emptyList(), false, "Lanjutkan", "id");
-        assertTrue(handoffId.startsWith("Gunakan konteks sebelumnya"));
+        assertTrue(handoffId.startsWith("Melanjutkan dari konteks sebelumnya"));
         String handoffEn = MergedPoolStore.buildHandoffPrompt(
                 "Tim", transcriptId, Collections.emptyList(), false, null, "en");
         assertTrue(handoffEn.startsWith("Attached the prior conversation context"));
