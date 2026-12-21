@@ -447,6 +447,20 @@ public class MainActivity extends AppCompatActivity {
                 darkTheme ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
         super.onCreate(savedInstanceState);
         LocaleHelper.applyLanguage(this, store.getLanguage());
+        {
+            try {
+                android.content.res.Configuration pcfg = getResources().getConfiguration();
+                android.os.LocaleList ploc = pcfg.getLocales();
+                Log.i("MuseLocaleProbe", "afterCreate configLocales=" + ploc
+                        + " default=" + Locale.getDefault()
+                        + " pref=" + (store != null ? store.getLanguage() : "?")
+                        + " gs_title=[" + getString(R.string.gs_title) + "]"
+                        + " drawer_title=[" + getString(R.string.drawer_title) + "]"
+                        + " appLocales=" + androidx.appcompat.app.AppCompatDelegate.getApplicationLocales());
+            } catch (Throwable t) {
+                Log.i("MuseLocaleProbe", "probe failed: " + t);
+            }
+        }
 
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             showWebViewUpgradeDialog();
