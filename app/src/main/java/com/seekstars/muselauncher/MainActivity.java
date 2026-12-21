@@ -433,7 +433,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void attachBaseContext(Context newBase) {
-        super.attachBaseContext(LocaleHelper.wrapContext(newBase));
+        // 先按已保存语言包装，再交给 AppCompat（super）叠加其 override；
+        // 若直接 attach 包装后的 Context，Android <13 的 AppCompat 会按应用级
+        // configuration 覆盖语言，导致资源始终回退系统/英文。
+        super.attachBaseContext(LocaleHelper.wrapContextForAttach(newBase));
     }
 
     @Override
@@ -967,6 +970,9 @@ public class MainActivity extends AppCompatActivity {
 
     private Configuration nightModeConfiguration() {
         Configuration cfg = new Configuration(getResources().getConfiguration());
+        // 与语言偏好保持一致：drawer/dialog 等本地 inflate 不能只叠加夜模式而漏掉语言，
+        // 否则即便 Activity 已按目标语言创建，themedContext() 仍取系统语言资源。
+        LocaleHelper.applyLocaleToConfiguration(cfg, store != null ? store.getLanguage() : null);
         cfg.uiMode = (cfg.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
                 | (darkTheme ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
         return cfg;
@@ -984,6 +990,9 @@ public class MainActivity extends AppCompatActivity {
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         cachedThemedContext = null;
+        // 框架 per-app 语言变化时按新语言重建本地资源：先刷新偏好，再重绘 drawer。
+        LocaleHelper.applyLanguage(this, store != null ? store.getLanguage() : LocaleHelper.LANG_SYSTEM);
+        renderAccounts();
     }
 
     private void setDarkTheme(boolean dark, boolean showToast) {

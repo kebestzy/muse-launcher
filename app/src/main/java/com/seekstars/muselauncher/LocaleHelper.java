@@ -134,21 +134,51 @@ public final class LocaleHelper {
     }
 
     /**
-     * 用已保存的界面语言包装 Context（供 Activity#attachBaseContext 调用）。
-     * 这样 XML 资源在首次 inflate 时就是用户所选语言，不依赖系统/AppCompat 的异步切换。
+     * 用已保存的界面语言包装 Context（供 Activity#attachBaseContext 调用，不做最终 attach）。
+     * 调用方必须把返回值交给 super.attachBaseContext(...)（即 AppCompat 的 attachBaseContext2），
+     * 让 AppCompat 在此基础上叠加自己的 override；直接 attach 包装后的 Context 会被
+     * AppCompat 用应用级 configuration 覆盖回系统语言。
+     * 同时设置进程默认 Locale，保证未走资源配置的代码路径也拿到目标语言。
      */
-    public static Context wrapContext(Context base) {
+    public static Context wrapContextForAttach(Context base) {
         if (base == null) return null;
         try {
             String pref = AccountsStore.readStoredLanguage(base);
             String effective = resolveEffectiveLanguage(pref, systemLanguageTag(base));
-            Configuration cfg = new Configuration(base.getResources().getConfiguration());
             Locale locale = toLocale(effective);
+            Locale.setDefault(locale);
+            Configuration cfg = new Configuration(base.getResources().getConfiguration());
             cfg.setLocales(new android.os.LocaleList(locale));
             cfg.setLocale(locale);
             return base.createConfigurationContext(cfg);
         } catch (Exception ignored) {
             return base;
+        }
+    }
+
+    /**
+     * 用已保存的界面语言包装 Context（供 attachBaseContext 之外本地 inflate 使用）。
+     * 这样 XML 资源在首次 inflate 时就是用户所选语言，不依赖系统/AppCompat 的异步切换。
+     */
+    public static Context wrapContext(Context base) {
+        return wrapContextForAttach(base);
+    }
+
+    /**
+     * 将给定 Configuration 的语言改为当前界面语言偏好指向的 Locale。
+     * 供 themedContext() 等本地 configuration 叠加层使用，避免 drawer/dialog 始终回退系统语言。
+     */
+    public static void applyLocaleToConfiguration(Configuration cfg, String pref) {
+        if (cfg == null) return;
+        try {
+            Locale locale = toLocale(resolveEffectiveLanguage(
+                    pref, cfg.getLocales() != null && !cfg.getLocales().isEmpty()
+                            ? cfg.getLocales().get(0).toLanguageTag() : null));
+            Locale.setDefault(locale);
+            cfg.setLocales(new android.os.LocaleList(locale));
+            cfg.setLocale(locale);
+        } catch (Exception ignored) {
+            // 保持原 configuration 不变
         }
     }
 
@@ -171,8 +201,10 @@ public final class LocaleHelper {
     /**
      * 应用语言设置（带 Context 重载）。Android 13+ 直接调用框架 LocaleManager，
      * 避免 AppCompat 在首个 Activity 的 super.onCreate 之前找不到活动 delegate 而静默失效。
+     * 必须在 super.onCreate() 之后调用；attachBaseContext 阶段的调用会被框架忽略。
      */
     public static boolean applyLanguage(Context context, String pref) {
+        try { Locale.setDefault(toLocale(pref)); } catch (Exception ignored) {}
         LocaleListCompat target = toLocaleListCompat(pref);
         LocaleListCompat current = frameworkLocales(context);
         if (current == null) current = AppCompatDelegate.getApplicationLocales();

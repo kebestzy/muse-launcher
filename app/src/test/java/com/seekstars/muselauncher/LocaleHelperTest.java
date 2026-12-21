@@ -125,6 +125,49 @@ public class LocaleHelperTest {
     }
 
     @Test
+    public void effectiveLanguageAndLocaleMappingCoverIndonesian() {
+        // Pilihan eksplisit Indonesia harus selalu menang atas locale sistem apa pun
+        assertEquals(LocaleHelper.LANG_ID,
+                LocaleHelper.resolveEffectiveLanguage("id", "en-US"));
+        assertEquals(LocaleHelper.LANG_ID,
+                LocaleHelper.resolveEffectiveLanguage("id", "zh-CN"));
+        assertEquals(LocaleHelper.LANG_ID,
+                LocaleHelper.resolveEffectiveLanguage("system", "id-ID"));
+
+        // Pemetaan ke Locale konkret untuk resource configuration
+        assertEquals("id", LocaleHelper.toLocale("id").getLanguage());
+        assertEquals("ID", LocaleHelper.toLocale("id").getCountry());
+        assertEquals("en", LocaleHelper.toLocale("system").getLanguage());
+        assertEquals("zh", LocaleHelper.toLocale("zh").getLanguage());
+
+        // Daftar bahasa AppCompat untuk Indonesia tidak boleh kosong
+        assertEquals("id", LocaleHelper.toLocaleListCompat("id").toLanguageTags());
+        assertEquals("en", LocaleHelper.toLocaleListCompat("en").toLanguageTags());
+        assertEquals("", LocaleHelper.toLocaleListCompat("system").toLanguageTags());
+    }
+
+    @Test
+    public void indonesianStringsAreActuallyTranslated() throws Exception {
+        File enFile = new File("src/main/res/values/strings.xml");
+        File idFile = new File("src/main/res/values-b+id/strings.xml");
+        Map<String, String> en = parseStrings(enFile);
+        Map<String, String> id = parseStrings(idFile);
+        // String kunci navigasi yang terlihat pengguna harus benar-benar bahasa Indonesia,
+        // bukan salinan Inggris — inilah yang dilihat pengguna saat memilih Indonesia.
+        assertEquals("Akun Muse", id.get("drawer_title"));
+        assertEquals("Tambah Akun Muse", id.get("add_account"));
+        assertEquals("Menu", id.get("cd_more_actions"));
+        assertEquals("Muse Accounts", en.get("drawer_title"));
+        // Mayoritas string harus diterjemahkan (bukan identik dengan Inggris)
+        int differ = 0;
+        for (String k : en.keySet()) {
+            if (!en.get(k).equals(id.get(k))) differ++;
+        }
+        assertTrue("Indonesian coverage too low: " + differ + "/" + en.size(),
+                differ > en.size() * 9 / 10);
+    }
+
+    @Test
     public void stringResourcesHaveMatchingKeysAndPlaceholders() throws Exception {
         File enFile = new File("src/main/res/values/strings.xml");
         File zhFile = new File("src/main/res/values-zh/strings.xml");

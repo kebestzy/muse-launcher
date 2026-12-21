@@ -86,7 +86,8 @@ public class AccountConfigActivity extends AppCompatActivity {
 
     @Override
     protected void attachBaseContext(Context newBase) {
-        super.attachBaseContext(LocaleHelper.wrapContext(newBase));
+        // 先按已保存语言包装，再交给 AppCompat（super）叠加其 override，理由同 MainActivity。
+        super.attachBaseContext(LocaleHelper.wrapContextForAttach(newBase));
     }
 
     @Override
