@@ -989,7 +989,7 @@ public final class MergedPoolStore {
     }
 
     public PoolRouteResult pickAccountForNewChat(String poolId, Boolean heavyMediaStickyOverride, long nowMs) throws IOException {
-        return pickAccountForNewChat(poolId, heavyMediaStickyOverride, nowMs, LocaleHelper.LANG_EN);
+        return pickAccountForNewChat(poolId, heavyMediaStickyOverride, nowMs, LocaleHelper.LANG_ZH);
     }
 
     public PoolRouteResult pickAccountForNewChat(String poolId, Boolean heavyMediaStickyOverride, long nowMs, String lang) throws IOException {
@@ -1079,7 +1079,7 @@ public final class MergedPoolStore {
 
     public PoolRouteResult triggerQuotaHandoff(String poolId, long fromAccountId, boolean markFromCooldown,
                                                String reason, long cooldownMs, long nowMs) throws IOException {
-        return triggerQuotaHandoff(poolId, fromAccountId, markFromCooldown, reason, cooldownMs, nowMs, LocaleHelper.LANG_EN);
+        return triggerQuotaHandoff(poolId, fromAccountId, markFromCooldown, reason, cooldownMs, nowMs, LocaleHelper.LANG_ZH);
     }
 
     public PoolRouteResult triggerQuotaHandoff(String poolId, long fromAccountId, boolean markFromCooldown,

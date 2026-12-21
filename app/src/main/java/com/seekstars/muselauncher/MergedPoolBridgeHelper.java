@@ -113,7 +113,7 @@ public final class MergedPoolBridgeHelper {
     }
 
     public static String buildStartBridgeScript(String poolId, String poolName, long accountId) {
-        return buildStartBridgeScript(poolId, poolName, accountId, LocaleHelper.LANG_EN);
+        return buildStartBridgeScript(poolId, poolName, accountId, LocaleHelper.LANG_ZH);
     }
 
     public static String buildStartBridgeScript(String poolId, String poolName, long accountId, String lang) {
