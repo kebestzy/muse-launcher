@@ -451,11 +451,21 @@ public class MainActivity extends AppCompatActivity {
             try {
                 android.content.res.Configuration pcfg = getResources().getConfiguration();
                 android.os.LocaleList ploc = pcfg.getLocales();
+                StringBuilder contextProbe = new StringBuilder();
+                for (String tag : new String[]{"id", "id-ID", "in-ID"}) {
+                    android.content.res.Configuration explicit = new android.content.res.Configuration(pcfg);
+                    explicit.setLocales(android.os.LocaleList.forLanguageTags(tag));
+                    Context localized = createConfigurationContext(explicit);
+                    contextProbe.append(" ").append(tag).append("=")
+                            .append(localized.getString(R.string.gs_title))
+                            .append("/").append(localized.getResources().getConfiguration().getLocales());
+                }
                 Log.i("MuseLocaleProbe", "afterCreate configLocales=" + ploc
                         + " default=" + Locale.getDefault()
                         + " pref=" + (store != null ? store.getLanguage() : "?")
-                        + " gs_title=[" + getString(R.string.gs_title) + "]"
-                        + " drawer_title=[" + getString(R.string.drawer_title) + "]"
+                        + " activity=[" + getString(R.string.gs_title) + "]"
+                        + " app=[" + getApplicationContext().getString(R.string.gs_title) + "]"
+                        + " explicit:" + contextProbe
                         + " appLocales=" + androidx.appcompat.app.AppCompatDelegate.getApplicationLocales());
             } catch (Throwable t) {
                 Log.i("MuseLocaleProbe", "probe failed: " + t);
