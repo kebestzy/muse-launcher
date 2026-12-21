@@ -124,7 +124,6 @@ public final class LocaleHelper {
             case "Thumbnail URL must use HTTPS": id = "URL thumbnail harus memakai HTTPS"; zh = "缩略图 URL 必须使用 HTTPS"; break;
             case "Thumbnail exceeds 512 KB limit": id = "Thumbnail melebihi batas 512 KB"; zh = "缩略图超出 512 KB 限制"; break;
             case "Plugin download URL must use HTTPS": id = "URL unduhan plugin harus memakai HTTPS"; zh = "插件下载 URL 必须使用 HTTPS"; break;
-            case "Plugin zip file not found": id = "File ZIP plugin tidak ditemukan"; zh = "未找到插件 ZIP 文件"; break;
             case "Cannot create plugin staging directory": id = "Tidak dapat membuat direktori staging plugin"; zh = "无法创建插件暂存目录"; break;
             case "Cannot create extract directory": id = "Tidak dapat membuat direktori ekstraksi"; zh = "无法创建解压目录"; break;
             case "Cannot create download dir": id = "Tidak dapat membuat direktori unduhan"; zh = "无法创建下载目录"; break;
