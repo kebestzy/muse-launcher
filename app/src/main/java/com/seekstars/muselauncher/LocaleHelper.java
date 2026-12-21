@@ -95,6 +95,248 @@ public final class LocaleHelper {
         return LANG_ID.equals(normalize(lang));
     }
 
+    /**
+     * 将内部异常信息（英文技术文案）按当前语言翻译后展示给用户。
+     * store/helper 中的 IOException 字面量是稳定的英文 key；这里按语言映射为
+     * zh/en/id，未知信息原样返回，技术专有名词（HTTP 码、路径、id）保留不动。
+     */
+    public static String localizeErrorMessage(String lang, String message) {
+        String norm = normalize(lang);
+        if (message == null || message.isEmpty() || LANG_EN.equals(norm)) return message;
+        String zh = null, id = null;
+        switch (message) {
+            case "Invalid plugin id": id = "ID plugin tidak valid"; zh = "插件 ID 无效"; break;
+            case "Plugin zip file not found": id = "File ZIP plugin tidak ditemukan"; zh = "未找到插件 ZIP 文件"; break;
+            case "Plugin SHA-256 mismatch": id = "Checksum SHA-256 plugin tidak cocok"; zh = "插件 SHA-256 校验不匹配"; break;
+            case "Plugin archive is missing manifest.json": id = "Arsip plugin tidak memiliki manifest.json"; zh = "插件压缩包缺少 manifest.json"; break;
+            case "manifest.json is too large": id = "Ukuran manifest.json terlalu besar"; zh = "manifest.json 过大"; break;
+            case "Plugin zip exceeds size limit": id = "Ukuran ZIP plugin melebihi batas"; zh = "插件 ZIP 超出大小限制"; break;
+            case "Plugin archive exceeds maximum size": id = "Arsip plugin melebihi ukuran maksimum"; zh = "插件压缩包超出最大尺寸"; break;
+            case "Plugin archive contains too many files": id = "Arsip plugin berisi terlalu banyak file"; zh = "插件压缩包文件过多"; break;
+            case "Plugin archive exceeds uncompressed size limit": id = "Ukuran arsip plugin setelah diekstrak melebihi batas"; zh = "插件压缩包解压后超出大小限制"; break;
+            case "Entered entry file not found": id = "File entri plugin tidak ditemukan"; zh = "未找到插件入口文件"; break;
+            case "Declared entry file not found": id = "File entri yang dideklarasikan tidak ditemukan"; zh = "未找到声明的入口文件"; break;
+            case "Failed to install plugin files": id = "Gagal memasang file plugin"; zh = "安装插件文件失败"; break;
+            case "Installed plugin verification failed": id = "Verifikasi plugin terpasang gagal"; zh = "已安装插件校验失败"; break;
+            case "Failed to prepare plugin update": id = "Gagal menyiapkan pembaruan plugin"; zh = "准备插件更新失败"; break;
+            case "Catalog URL must use HTTPS": id = "URL katalog harus memakai HTTPS"; zh = "目录 URL 必须使用 HTTPS"; break;
+            case "Catalog response too large": id = "Respons katalog terlalu besar"; zh = "目录响应过大"; break;
+            case "Thumbnail URL must use HTTPS": id = "URL thumbnail harus memakai HTTPS"; zh = "缩略图 URL 必须使用 HTTPS"; break;
+            case "Thumbnail exceeds 512 KB limit": id = "Thumbnail melebihi batas 512 KB"; zh = "缩略图超出 512 KB 限制"; break;
+            case "Plugin download URL must use HTTPS": id = "URL unduhan plugin harus memakai HTTPS"; zh = "插件下载 URL 必须使用 HTTPS"; break;
+            case "Plugin zip file not found": id = "File ZIP plugin tidak ditemukan"; zh = "未找到插件 ZIP 文件"; break;
+            case "Cannot create plugin staging directory": id = "Tidak dapat membuat direktori staging plugin"; zh = "无法创建插件暂存目录"; break;
+            case "Cannot create extract directory": id = "Tidak dapat membuat direktori ekstraksi"; zh = "无法创建解压目录"; break;
+            case "Cannot create download dir": id = "Tidak dapat membuat direktori unduhan"; zh = "无法创建下载目录"; break;
+            case "Cannot create parent directory": id = "Tidak dapat membuat direktori induk"; zh = "无法创建父目录"; break;
+            case "Failed to create directory": id = "Gagal membuat direktori"; zh = "创建目录失败"; break;
+            case "File too large": id = "File terlalu besar"; zh = "文件过大"; break;
+            case "Not a valid ZIP archive": id = "Bukan arsip ZIP yang valid"; zh = "不是有效的 ZIP 压缩包"; break;
+            case "Null zip stream": id = "Stream ZIP kosong"; zh = "ZIP 流为空"; break;
+            case "SHA-256 unavailable": id = "SHA-256 tidak tersedia"; zh = "SHA-256 不可用"; break;
+            case "Workflow goal cannot be empty": id = "Tujuan alur kerja tidak boleh kosong"; zh = "工作流目标不能为空"; break;
+            case "Workflow not initialized": id = "Alur kerja belum diinisialisasi"; zh = "工作流未初始化"; break;
+            case "Workflow not found": id = "Alur kerja tidak ditemukan"; zh = "未找到工作流"; break;
+            case "Invalid workflow.json": id = "workflow.json tidak valid"; zh = "workflow.json 无效"; break;
+            case "Failed to serialize workflow.json": id = "Gagal menyimpan workflow.json"; zh = "序列化 workflow.json 失败"; break;
+            case "Failed to save workflow.json": id = "Gagal menyimpan workflow.json"; zh = "保存 workflow.json 失败"; break;
+            case "Missing verdict JSON block": id = "Blok JSON verdict tidak ditemukan"; zh = "缺少裁决 JSON 代码块"; break;
+            case "No valid DAG JSON found": id = "Tidak ditemukan JSON DAG yang valid"; zh = "未找到有效的 DAG JSON"; break;
+            case "Invalid DAG JSON": id = "JSON DAG tidak valid"; zh = "DAG JSON 无效"; break;
+            case "DAG must contain at least 1 node": id = "DAG harus memiliki minimal 1 node"; zh = "DAG 至少需要 1 个节点"; break;
+            case "DAG exceeds max node limit": id = "DAG melebihi batas jumlah node"; zh = "DAG 超出节点上限"; break;
+            case "Workspace not found": id = "Ruang kerja tidak ditemukan"; zh = "未找到工作区"; break;
+            case "Source file does not exist": id = "File sumber tidak ada"; zh = "源文件不存在"; break;
+            case "Archive file does not exist": id = "File arsip tidak ada"; zh = "压缩包文件不存在"; break;
+            case "Text content is empty": id = "Konten teks kosong"; zh = "文本内容为空"; break;
+            case "Note exceeds size limit": id = "Catatan melebihi batas ukuran"; zh = "笔记超出大小限制"; break;
+            case "No available files in shared workspace": id = "Tidak ada file yang tersedia di ruang kerja bersama"; zh = "共享工作区暂无可用文件"; break;
+            case "Archive contains oversized file": id = "Arsip berisi file yang terlalu besar"; zh = "压缩包包含超大文件"; break;
+            case "Archive total size exceeds safety limit": id = "Total ukuran arsip melebihi batas keamanan"; zh = "压缩包总大小超出安全上限"; break;
+            case "Archive missing manifest.json": id = "Arsip tidak memiliki manifest.json"; zh = "压缩包缺少 manifest.json"; break;
+            case "Extracted archive size exceeds safety limit": id = "Ukuran arsip hasil ekstraksi melebihi batas keamanan"; zh = "解压结果超出安全上限"; break;
+            case "At least 1 participating account must be selected": id = "Minimal 1 akun peserta harus dipilih"; zh = "至少需选择 1 个参与账号"; break;
+            case "At least 1 valid participating account must be selected": id = "Minimal 1 akun peserta yang valid harus dipilih"; zh = "至少需选择 1 个有效参与账号"; break;
+            case "Failed to serialize workspace index": id = "Gagal menyimpan indeks ruang kerja"; zh = "工作区索引序列化失败"; break;
+            case "Failed to serialize manifest": id = "Gagal menyimpan manifest"; zh = "清单序列化失败"; break;
+            case "Invalid manifest.json": id = "manifest.json tidak valid"; zh = "manifest.json 无效"; break;
+            case "Empty zip entry name": id = "Nama entri ZIP kosong"; zh = "ZIP 条目名为空"; break;
+            case "Stream exceeds safety limit": id = "Stream melebihi batas keamanan"; zh = "流超出安全上限"; break;
+            case "Unable to create directory": id = "Tidak dapat membuat direktori"; zh = "无法创建目录"; break;
+            case "Release metadata too large": id = "Metadata rilis terlalu besar"; zh = "发行元数据过大"; break;
+            case "Invalid release JSON": id = "JSON rilis tidak valid"; zh = "发行 JSON 无效"; break;
+            case "Cannot create updates dir": id = "Tidak dapat membuat direktori pembaruan"; zh = "无法创建更新目录"; break;
+            case "Downloaded file is not a valid APK": id = "File yang diunduh bukan APK yang valid"; zh = "下载的文件不是有效的 APK"; break;
+            case "Failed to finalize APK file": id = "Gagal menyelesaikan file APK"; zh = "完成 APK 文件失败"; break;
+            case "Checksum file too large": id = "File checksum terlalu besar"; zh = "校验文件过大"; break;
+            case "Invalid checksum file": id = "File checksum tidak valid"; zh = "校验文件无效"; break;
+            case "Redirect without Location": id = "Pengalihan tanpa header Location"; zh = "重定向缺少 Location 头"; break;
+            case "Too many redirects": id = "Terlalu banyak pengalihan"; zh = "重定向次数过多"; break;
+            case "Empty download response": id = "Respons unduhan kosong"; zh = "下载响应为空"; break;
+            case "Cannot read selected file": id = "Tidak dapat membaca file yang dipilih"; zh = "无法读取所选文件"; break;
+            case "Unable to open output stream": id = "Tidak dapat membuka stream output"; zh = "无法打开输出流"; break;
+            case "Unable to open archive": id = "Tidak dapat membuka arsip"; zh = "无法打开压缩包"; break;
+            case "Invalid data URL": id = "URL data tidak valid"; zh = "data URL 无效"; break;
+            case "Avatar file too large or import cancelled": id = "File avatar terlalu besar atau impor dibatalkan"; zh = "头像文件过大或导入已取消"; break;
+            case "Cannot create merged pool dir": id = "Tidak dapat membuat direktori grup gabungan"; zh = "无法创建合并组目录"; break;
+            case "Cannot create handoff dir": id = "Tidak dapat membuat direktori handoff"; zh = "无法创建交接目录"; break;
+            case "Failed to write merged_pools.json": id = "Gagal menulis merged_pools.json"; zh = "写入 merged_pools.json 失败"; break;
+            case "Serialize merged_pools.json failed": id = "Gagal menyimpan merged_pools.json"; zh = "序列化 merged_pools.json 失败"; break;
+            default:
+                break;
+        }
+        if (LANG_ID.equals(norm) && id != null) return id;
+        if (LANG_ZH.equals(norm) && zh != null) return zh;
+        if (message.startsWith("Invalid plugin id: ")) {
+            String rest = message.substring("Invalid plugin id: ".length());
+            if (LANG_ID.equals(norm)) return "ID plugin tidak valid: " + rest;
+            if (LANG_ZH.equals(norm)) return "插件 ID 无效：" + rest;
+        }
+        if (message.startsWith("Workspace not found: ")) {
+            String rest = message.substring("Workspace not found: ".length());
+            if (LANG_ID.equals(norm)) return "Ruang kerja tidak ditemukan: " + rest;
+            if (LANG_ZH.equals(norm)) return "未找到工作区：" + rest;
+        }
+        if (message.startsWith("Declared entry file not found: ")) {
+            String rest = message.substring("Declared entry file not found: ".length());
+            if (LANG_ID.equals(norm)) return "File entri yang dideklarasikan tidak ditemukan: " + rest;
+            if (LANG_ZH.equals(norm)) return "未找到声明的入口文件：" + rest;
+        }
+        if (message.startsWith("Cannot create merged pool dir: ")) {
+            String rest = message.substring("Cannot create merged pool dir: ".length());
+            if (LANG_ID.equals(norm)) return "Tidak dapat membuat direktori grup gabungan: " + rest;
+            if (LANG_ZH.equals(norm)) return "无法创建合并组目录：" + rest;
+        }
+        if (message.startsWith("Cannot create handoff dir: ")) {
+            String rest = message.substring("Cannot create handoff dir: ".length());
+            if (LANG_ID.equals(norm)) return "Tidak dapat membuat direktori handoff: " + rest;
+            if (LANG_ZH.equals(norm)) return "无法创建交接目录：" + rest;
+        }
+        if (message.startsWith("Unable to create directory: ")) {
+            String rest = message.substring("Unable to create directory: ".length());
+            if (LANG_ID.equals(norm)) return "Tidak dapat membuat direktori: " + rest;
+            if (LANG_ZH.equals(norm)) return "无法创建目录：" + rest;
+        }
+        if (message.startsWith("Zip Slip blocked: ")) {
+            String rest = message.substring("Zip Slip blocked: ".length());
+            if (LANG_ID.equals(norm)) return "Zip Slip diblokir: " + rest;
+            if (LANG_ZH.equals(norm)) return "已阻止 Zip Slip：" + rest;
+        }
+        if (message.startsWith("Plugin SHA-256 mismatch")) {
+            if (LANG_ID.equals(norm)) return "Checksum SHA-256 plugin tidak cocok";
+            if (LANG_ZH.equals(norm)) return "插件 SHA-256 校验不匹配";
+        }
+        if (message.startsWith("File too large: ")) {
+            String rest = message.substring("File too large: ".length());
+            if (LANG_ID.equals(norm)) return "File terlalu besar: " + rest;
+            if (LANG_ZH.equals(norm)) return "文件过大：" + rest;
+        }
+        if (message.startsWith("Failed to create directory: ")) {
+            String rest = message.substring("Failed to create directory: ".length());
+            if (LANG_ID.equals(norm)) return "Gagal membuat direktori: " + rest;
+            if (LANG_ZH.equals(norm)) return "创建目录失败：" + rest;
+        }
+        if (message.startsWith("Unsafe file entry: ")) {
+            String rest = message.substring("Unsafe file entry: ".length());
+            if (LANG_ID.equals(norm)) return "Entri file tidak aman: " + rest;
+            if (LANG_ZH.equals(norm)) return "不安全的文件条目：" + rest;
+        }
+        if (message.startsWith("Unsafe zip entry path: ")) {
+            String rest = message.substring("Unsafe zip entry path: ".length());
+            if (LANG_ID.equals(norm)) return "Path entri ZIP tidak aman: " + rest;
+            if (LANG_ZH.equals(norm)) return "不安全的 ZIP 路径：" + rest;
+        }
+        if (message.startsWith("Zip traversal detected: ")) {
+            String rest = message.substring("Zip traversal detected: ".length());
+            if (LANG_ID.equals(norm)) return "Zip traversal terdeteksi: " + rest;
+            if (LANG_ZH.equals(norm)) return "检测到 ZIP 穿越：" + rest;
+        }
+        if (message.startsWith("Control char in zip entry: ")) {
+            String rest = message.substring("Control char in zip entry: ".length());
+            if (LANG_ID.equals(norm)) return "Karakter kontrol di entri ZIP: " + rest;
+            if (LANG_ZH.equals(norm)) return "ZIP 条目含控制字符：" + rest;
+        }
+        if (message.startsWith("Missing archived file: ")) {
+            String rest = message.substring("Missing archived file: ".length());
+            if (LANG_ID.equals(norm)) return "File arsip hilang: " + rest;
+            if (LANG_ZH.equals(norm)) return "缺少归档文件：" + rest;
+        }
+        if (message.startsWith("Invalid verdict: ")) {
+            String rest = message.substring("Invalid verdict: ".length());
+            if (LANG_ID.equals(norm)) return "Verdict tidak valid: " + rest;
+            if (LANG_ZH.equals(norm)) return "裁决无效：" + rest;
+        }
+        if (message.startsWith("Invalid verdict JSON: ")) {
+            String rest = message.substring("Invalid verdict JSON: ".length());
+            if (LANG_ID.equals(norm)) return "JSON verdict tidak valid: " + rest;
+            if (LANG_ZH.equals(norm)) return "裁决 JSON 无效：" + rest;
+        }
+        if (message.startsWith("Invalid DAG JSON: ")) {
+            String rest = message.substring("Invalid DAG JSON: ".length());
+            if (LANG_ID.equals(norm)) return "JSON DAG tidak valid: " + rest;
+            if (LANG_ZH.equals(norm)) return "DAG JSON 无效：" + rest;
+        }
+        if (message.startsWith("Node not found: ")) {
+            String rest = message.substring("Node not found: ".length());
+            if (LANG_ID.equals(norm)) return "Node tidak ditemukan: " + rest;
+            if (LANG_ZH.equals(norm)) return "未找到节点：" + rest;
+        }
+        if (message.startsWith("Cycle detected involving node ")) {
+            String rest = message.substring("Cycle detected involving node ".length());
+            if (LANG_ID.equals(norm)) return "Siklus terdeteksi melibatkan node " + rest;
+            if (LANG_ZH.equals(norm)) return "检测到循环，涉及节点 " + rest;
+        }
+        if (message.startsWith("Missing dependency ")) {
+            String rest = message.substring("Missing dependency ".length());
+            if (LANG_ID.equals(norm)) return "Dependensi hilang " + rest;
+            if (LANG_ZH.equals(norm)) return "缺失依赖 " + rest;
+        }
+        if (message.startsWith("Self dependency on ")) {
+            String rest = message.substring("Self dependency on ".length());
+            if (LANG_ID.equals(norm)) return "Dependensi ke diri sendiri pada " + rest;
+            if (LANG_ZH.equals(norm)) return "自依赖于 " + rest;
+        }
+        if (message.startsWith("Duplicate node_id: ")) {
+            String rest = message.substring("Duplicate node_id: ".length());
+            if (LANG_ID.equals(norm)) return "node_id duplikat: " + rest;
+            if (LANG_ZH.equals(norm)) return "重复 node_id：" + rest;
+        }
+        if (message.startsWith("Invalid workflow.json: ")) {
+            String rest = message.substring("Invalid workflow.json: ".length());
+            if (LANG_ID.equals(norm)) return "workflow.json tidak valid: " + rest;
+            if (LANG_ZH.equals(norm)) return "workflow.json 无效：" + rest;
+        }
+        if (message.startsWith("Invalid manifest.json")) {
+            int idx = message.indexOf(':');
+            String rest = idx >= 0 ? message.substring(idx + 1).trim() : "";
+            if (LANG_ID.equals(norm)) return rest.isEmpty() ? "manifest.json tidak valid" : "manifest.json tidak valid: " + rest;
+            if (LANG_ZH.equals(norm)) return rest.isEmpty() ? "manifest.json 无效" : "manifest.json 无效：" + rest;
+        }
+        if (message.startsWith("Unsupported manifest schemaVersion: ")) {
+            String rest = message.substring("Unsupported manifest schemaVersion: ".length());
+            if (LANG_ID.equals(norm)) return "Versi skema manifest tidak didukung: " + rest;
+            if (LANG_ZH.equals(norm)) return "不支持的清单 schemaVersion：" + rest;
+        }
+        if (message.startsWith("Unsafe storedName in manifest: ")) {
+            String rest = message.substring("Unsafe storedName in manifest: ".length());
+            if (LANG_ID.equals(norm)) return "storedName tidak aman di manifest: " + rest;
+            if (LANG_ZH.equals(norm)) return "清单 storedName 不安全：" + rest;
+        }
+        if (message.startsWith("Reached max replan limit")) {
+            if (LANG_ID.equals(norm)) return "Batas replan maksimum tercapai";
+            if (LANG_ZH.equals(norm)) return "已达到最大重规划次数";
+        }
+        if (message.startsWith("Sub-DAG contains no new unfinished nodes")) {
+            if (LANG_ID.equals(norm)) return "Sub-DAG tidak berisi node belum selesai yang baru";
+            if (LANG_ZH.equals(norm)) return "子 DAG 无新的未完成节点";
+        }
+        if (message.startsWith("Merged DAG exceeds max node limit")) {
+            if (LANG_ID.equals(norm)) return "DAG gabungan melebihi batas node";
+            if (LANG_ZH.equals(norm)) return "合并后的 DAG 超出节点上限";
+        }
+        return message;
+    }
+
     /** 转为 AppCompatDelegate.setApplicationLocales 使用的 LocaleListCompat。 */
     public static LocaleListCompat toLocaleListCompat(String pref) {
         String norm = normalize(pref);

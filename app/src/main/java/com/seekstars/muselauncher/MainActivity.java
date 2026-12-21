@@ -916,10 +916,10 @@ public class MainActivity extends AppCompatActivity {
                         }
                     });
                 } catch (Exception e) {
-                    Log.w("MusePlugin", "debug install failed: " + e.getMessage());
+                    Log.w("MusePlugin", "debug install failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
                     runOnUiThread(() -> {
                         if (!isFinishing() && !isDestroyed()) {
-                            toast(getString(R.string.pm_toast_install_failed, e.getMessage()));
+                            toast(getString(R.string.pm_toast_install_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage())));
                         }
                     });
                 }
@@ -2006,7 +2006,7 @@ public class MainActivity extends AppCompatActivity {
             WebViewCompat.setProfile(wv, profileName(a.id));
         } catch (Exception e) {
             wv.destroy();
-            toast(getString(R.string.toast_profile_create_failed, e.getMessage()));
+            toast(getString(R.string.toast_profile_create_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage())));
             return null;
         }
 
@@ -2899,7 +2899,7 @@ public class MainActivity extends AppCompatActivity {
                     runOnUiThread(() -> showDownloadSavedBanner(saved));
                 } catch (Exception e) {
                     if (pending != null) pending.abort();
-                    Log.w("MuseDownload", "data download failed: " + e.getMessage());
+                    Log.w("MuseDownload", "data download failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
                     runOnUiThread(() -> {
                         hideDownloadBannerAnimated();
                         toast(getString(R.string.toast_download_failed));
@@ -3052,7 +3052,7 @@ public class MainActivity extends AppCompatActivity {
                     notifyDownloadProgressThrottled(session, true);
                 } catch (Exception e) {
                     activeWebDownloads.remove(token);
-                    Log.w("MuseDownload", "openPendingDownload failed: " + e.getMessage());
+                    Log.w("MuseDownload", "openPendingDownload failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
                     runOnUiThread(() -> {
                         if (token.equals(bannerDownloadToken)) {
                             bannerDownloadToken = null;
@@ -3079,7 +3079,7 @@ public class MainActivity extends AppCompatActivity {
                     session.pending.abort();
                     session.pending = null;
                     activeWebDownloads.remove(token);
-                    Log.w("MuseDownload", "write chunk failed: " + e.getMessage());
+                    Log.w("MuseDownload", "write chunk failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
                     runOnUiThread(() -> {
                         if (token.equals(bannerDownloadToken)) {
                             bannerDownloadToken = null;
@@ -3111,7 +3111,7 @@ public class MainActivity extends AppCompatActivity {
                 } catch (Exception e) {
                     session.pending.abort();
                     session.pending = null;
-                    Log.w("MuseDownload", "commit failed: " + e.getMessage());
+                    Log.w("MuseDownload", "commit failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
                     runOnUiThread(() -> {
                         if (token.equals(bannerDownloadToken)) {
                             bannerDownloadToken = null;
@@ -3242,7 +3242,7 @@ public class MainActivity extends AppCompatActivity {
             dm.enqueue(req);
             toast(getString(R.string.toast_download_fallback_dm, dest.fileName));
         } catch (Exception e) {
-            Log.w("MuseDownload", "DownloadManager fallback failed: " + e.getMessage());
+            Log.w("MuseDownload", "DownloadManager fallback failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
             toast(getString(R.string.toast_download_failed));
         }
     }
@@ -3754,7 +3754,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                 });
             } catch (Exception e) {
-                Log.w("MuseUpdate", "check update failed: " + e.getMessage());
+                Log.w("MuseUpdate", "check update failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
                 runOnUiThread(() -> {
                     checkingUpdate = false;
                     refreshUpdateCardUi();
@@ -3929,7 +3929,7 @@ public class MainActivity extends AppCompatActivity {
                     if (activeUpdateCancelFlag == cancelFlag) activeUpdateCancelFlag = null;
                 });
             } catch (Exception e) {
-                Log.w("MuseUpdate", "APK download failed: " + e.getMessage());
+                Log.w("MuseUpdate", "APK download failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
                 runOnUiThread(() -> {
                     if (activeUpdateCancelFlag == cancelFlag) activeUpdateCancelFlag = null;
                     if (UPDATE_DOWNLOAD_TOKEN.equals(bannerDownloadToken)) {
@@ -3999,7 +3999,7 @@ public class MainActivity extends AppCompatActivity {
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(install);
         } catch (Exception e) {
-            Log.w("MuseUpdate", "launch installer failed: " + e.getMessage());
+            Log.w("MuseUpdate", "launch installer failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
             toast(getString(R.string.toast_update_install_failed));
         }
     }
@@ -5462,7 +5462,7 @@ public class MainActivity extends AppCompatActivity {
                         if (!dialog.isShowing() || isFinishing() || isDestroyed()) return;
                         if (pmCatalogStatus != null) {
                             pmCatalogStatus.setText(getString(R.string.pm_catalog_error,
-                                    e.getMessage() != null ? e.getMessage() : "network"));
+                                    LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()) != null ? LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()) : "network"));
                             pmCatalogStatus.setVisibility(View.VISIBLE);
                         }
                     });
@@ -5836,7 +5836,7 @@ public class MainActivity extends AppCompatActivity {
                     actionBtn.setEnabled(true);
                     actionBtn.setText(R.string.pm_btn_install);
                     toast(getString(R.string.pm_toast_install_failed,
-                            e.getMessage() != null ? e.getMessage() : "download error"));
+                            LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()) != null ? LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()) : "download error"));
                 });
             } finally {
                 //noinspection ResultOfMethodCallIgnored
@@ -5858,11 +5858,11 @@ public class MainActivity extends AppCompatActivity {
                     showPluginManagerDialog();
                 });
             } catch (Exception e) {
-                Log.w("MusePlugin", "import zip failed: " + e.getMessage());
+                Log.w("MusePlugin", "import zip failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
                 runOnUiThread(() -> {
                     if (!isFinishing() && !isDestroyed()) {
                         toast(getString(R.string.pm_toast_install_failed,
-                                e.getMessage() != null ? e.getMessage() : "invalid zip"));
+                                LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()) != null ? LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()) : "invalid zip"));
                     }
                 });
             }
@@ -6315,7 +6315,7 @@ public class MainActivity extends AppCompatActivity {
                         emitFuelErrorToPlugin(reqId, code, errMsg);
                     }
                 } catch (Exception e) {
-                    appendFuelLog("parse err: " + e.getMessage());
+                    appendFuelLog("parse err: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
                 }
             });
         }
@@ -6519,7 +6519,7 @@ public class MainActivity extends AppCompatActivity {
             sharedSpace = new SharedSpaceStore(new File(getFilesDir(), "shared_space"));
             workflowEngine = new WorkflowEngine(sharedSpace);
         } catch (IOException e) {
-            Log.w("MuseSharedSpace", "init failed: " + e.getMessage());
+            Log.w("MuseSharedSpace", "init failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
             sharedSpace = null;
             workflowEngine = null;
         }
@@ -6954,7 +6954,7 @@ public class MainActivity extends AppCompatActivity {
                         sharedSpace.removeItem(wsId, item.id);
                         renderSharedSpace(true);
                     } catch (IOException ex) {
-                        toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+                        toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                     }
                 });
                 card.addView(btnDel);
@@ -6962,7 +6962,7 @@ public class MainActivity extends AppCompatActivity {
                 sharedItemList.addView(card);
             }
         } catch (IOException e) {
-            Log.w("MuseSharedSpace", "render failed: " + e.getMessage());
+            Log.w("MuseSharedSpace", "render failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
         }
     }
 
@@ -7097,14 +7097,14 @@ public class MainActivity extends AppCompatActivity {
                             selectedSharedItemIds.clear();
                             renderSharedSpace(true);
                         } catch (IOException ex) {
-                            toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+                            toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                         }
                     })
                     .setPositiveButton(R.string.shared_btn_new, (d, w) -> showNewSharedWorkspaceDialog())
                     .setNegativeButton(R.string.btn_cancel, null)
                     .show();
         } catch (IOException ex) {
-            toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+            toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -7118,7 +7118,7 @@ public class MainActivity extends AppCompatActivity {
                         renderSharedSpace(true);
                         toast(getString(R.string.toast_shared_ws_created, created.name));
                     } catch (Exception ex) {
-                        toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+                        toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                     }
                 });
     }
@@ -7140,13 +7140,13 @@ public class MainActivity extends AppCompatActivity {
                             renderSharedSpace(true);
                             toast(getString(R.string.toast_shared_ws_deleted, wsName));
                         } catch (IOException ex) {
-                            toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+                            toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                         }
                     })
                     .setNegativeButton(R.string.btn_cancel, null)
                     .show();
         } catch (IOException ex) {
-            toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+            toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -7167,13 +7167,13 @@ public class MainActivity extends AppCompatActivity {
                             renderSharedSpace(true);
                             toast(getString(R.string.toast_shared_ws_cleared));
                         } catch (IOException ex) {
-                            toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+                            toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                         }
                     })
                     .setNegativeButton(R.string.btn_cancel, null)
                     .show();
         } catch (IOException ex) {
-            toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+            toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -7222,7 +7222,7 @@ public class MainActivity extends AppCompatActivity {
             renderSharedSpace(true);
             toast(getString(R.string.toast_shared_note_saved, saved.fileName));
         } catch (Exception ex) {
-            toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+            toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -7275,7 +7275,7 @@ public class MainActivity extends AppCompatActivity {
                     if (finalAdded > 0) toast(getString(R.string.toast_shared_files_added, finalAdded));
                 });
             } catch (Exception ex) {
-                runOnUiThread(() -> toast(getString(R.string.toast_shared_op_failed, ex.getMessage())));
+                runOnUiThread(() -> toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage()))));
             }
         });
     }
@@ -7296,7 +7296,7 @@ public class MainActivity extends AppCompatActivity {
             intent.putExtra(Intent.EXTRA_TITLE, name);
             startActivityForResult(intent, REQ_SHARED_EXPORT_ZIP);
         } catch (Exception ex) {
-            toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+            toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -7312,7 +7312,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 runOnUiThread(() -> toast(getString(R.string.toast_shared_exported)));
             } catch (Exception ex) {
-                runOnUiThread(() -> toast(getString(R.string.toast_shared_op_failed, ex.getMessage())));
+                runOnUiThread(() -> toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage()))));
             }
         });
     }
@@ -7348,7 +7348,7 @@ public class MainActivity extends AppCompatActivity {
                             toast(getString(R.string.toast_shared_imported, imported.name, imported.itemCount));
                         });
                     } catch (Exception ex) {
-                        runOnUiThread(() -> toast(getString(R.string.toast_shared_op_failed, ex.getMessage())));
+                        runOnUiThread(() -> toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage()))));
                     }
                 }));
     }
@@ -7400,7 +7400,7 @@ public class MainActivity extends AppCompatActivity {
                     toast(getString(R.string.toast_shared_feed_armed, payload.displayFileName));
                 });
             } catch (Exception ex) {
-                runOnUiThread(() -> toast(getString(R.string.toast_shared_op_failed, ex.getMessage())));
+                runOnUiThread(() -> toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage()))));
             }
         });
     }
@@ -7461,7 +7461,7 @@ public class MainActivity extends AppCompatActivity {
                             } catch (Exception ex) {
                                 runOnUiThread(() -> {
                                     cancelPendingFileCallback();
-                                    toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+                                    toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                                 });
                             }
                         });
@@ -7471,7 +7471,7 @@ public class MainActivity extends AppCompatActivity {
                     .show();
         } catch (IOException ex) {
             cancelPendingFileCallback();
-            toast(getString(R.string.toast_shared_op_failed, ex.getMessage()));
+            toast(getString(R.string.toast_shared_op_failed, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -7493,7 +7493,7 @@ public class MainActivity extends AppCompatActivity {
                     toast(getString(R.string.toast_shared_archived, added.fileName));
                 });
             } catch (Exception ex) {
-                Log.w("MuseSharedSpace", "auto-archive failed: " + ex.getMessage());
+                Log.w("MuseSharedSpace", "auto-archive failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage()));
             }
         });
     }
@@ -7885,7 +7885,7 @@ public class MainActivity extends AppCompatActivity {
             WorkflowEngine.WorkflowState existing = workflowEngine.getWorkflow(wsId);
             showWorkflowSetupDialog(wsInfo, existing);
         } catch (IOException ex) {
-            toast(getString(R.string.toast_wf_error_fmt, ex.getMessage()));
+            toast(getString(R.string.toast_wf_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -8052,7 +8052,7 @@ public class MainActivity extends AppCompatActivity {
                         renderSharedSpace(true);
                         toast(getString(R.string.toast_wf_initialized));
                     } catch (Exception ex) {
-                        toast(getString(R.string.toast_wf_error_fmt, ex.getMessage()));
+                        toast(getString(R.string.toast_wf_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                     }
                 });
             }
@@ -8087,7 +8087,7 @@ public class MainActivity extends AppCompatActivity {
             switchAndDeliverWorkflowPrompt(state.plannerAccountId, prompt, null,
                     getString(R.string.toast_wf_planner_dispatched));
         } catch (Exception ex) {
-            toast(getString(R.string.toast_wf_error_fmt, ex.getMessage()));
+            toast(getString(R.string.toast_wf_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -8102,7 +8102,7 @@ public class MainActivity extends AppCompatActivity {
             switchAndDeliverWorkflowPrompt(state.plannerAccountId, prompt, null,
                     getString(R.string.toast_wf_planner_dispatched));
         } catch (Exception ex) {
-            toast(getString(R.string.toast_wf_error_fmt, ex.getMessage()));
+            toast(getString(R.string.toast_wf_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -8139,7 +8139,7 @@ public class MainActivity extends AppCompatActivity {
                     toast(getString(R.string.toast_wf_dag_compiled_fmt, compiled.nodes.size(), readyCount));
                 }
             } catch (Exception ex) {
-                toast(getString(R.string.toast_wf_error_fmt, ex.getMessage()));
+                toast(getString(R.string.toast_wf_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
             }
         });
     }
@@ -8160,7 +8160,7 @@ public class MainActivity extends AppCompatActivity {
                     switchAndDeliverWorkflowPrompt(targetAccountId, pkg.prompt, pkg.attachment, msg);
                 });
             } catch (Exception ex) {
-                runOnUiThread(() -> toast(getString(R.string.toast_wf_error_fmt, ex.getMessage())));
+                runOnUiThread(() -> toast(getString(R.string.toast_wf_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage()))));
             }
         });
     }
@@ -8181,7 +8181,7 @@ public class MainActivity extends AppCompatActivity {
                     switchAndDeliverWorkflowPrompt(criticAccountId, pkg.prompt, pkg.attachment, msg);
                 });
             } catch (Exception ex) {
-                runOnUiThread(() -> toast(getString(R.string.toast_wf_error_fmt, ex.getMessage())));
+                runOnUiThread(() -> toast(getString(R.string.toast_wf_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage()))));
             }
         });
     }
@@ -8215,7 +8215,7 @@ public class MainActivity extends AppCompatActivity {
                     toast(getString(R.string.toast_wf_l1_passed_fmt, node.nodeId, unlocked));
                 }
             } catch (Exception ex) {
-                toast(getString(R.string.toast_wf_error_fmt, ex.getMessage()));
+                toast(getString(R.string.toast_wf_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
             }
         });
     }
@@ -8242,7 +8242,7 @@ public class MainActivity extends AppCompatActivity {
                     toast(getString(R.string.toast_wf_critic_replan_fmt, node.nodeId));
                 }
             } catch (Exception ex) {
-                toast(getString(R.string.toast_wf_error_fmt, ex.getMessage()));
+                toast(getString(R.string.toast_wf_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
             }
         });
     }
@@ -8256,7 +8256,7 @@ public class MainActivity extends AppCompatActivity {
             renderSharedSpace(true);
             toast(res.message);
         } catch (Exception ex) {
-            toast(getString(R.string.toast_wf_error_fmt, ex.getMessage()));
+            toast(getString(R.string.toast_wf_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -8285,7 +8285,7 @@ public class MainActivity extends AppCompatActivity {
                 pendingSharedFeedUri = contentUri;
                 pendingSharedFeedExpiresAt = SystemClock.uptimeMillis() + SHARED_FEED_ARM_MS;
             } catch (Exception ex) {
-                Log.w("MuseWorkflow", "fileprovider arm failed: " + ex.getMessage());
+                Log.w("MuseWorkflow", "fileprovider arm failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage()));
             }
         }
 
@@ -8541,7 +8541,7 @@ public class MainActivity extends AppCompatActivity {
                     headers,
                     new BufferedInputStream(new FileInputStream(f), 16 * 1024));
         } catch (Exception e) {
-            Log.w("MusePool", "virtual handoff stream failed: " + e.getMessage());
+            Log.w("MusePool", "virtual handoff stream failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
             return null;
         }
     }
@@ -8618,7 +8618,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             mergedPools = new MergedPoolStore(new File(getFilesDir(), "merged_pools"));
         } catch (IOException e) {
-            Log.w("MusePool", "init failed: " + e.getMessage());
+            Log.w("MusePool", "init failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), e.getMessage()));
             mergedPools = null;
         }
         btnMergeAccounts = findViewById(R.id.btnMergeAccounts);
@@ -9775,7 +9775,7 @@ public class MainActivity extends AppCompatActivity {
             targetWv.loadUrl(MergedPoolBridgeHelper.NEW_THREAD_URL);
             mainHandler.postDelayed(reveal, 3800L);
         } catch (Exception ex) {
-            toast(getString(R.string.toast_pool_error_fmt, ex.getMessage()));
+            toast(getString(R.string.toast_pool_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
         }
     }
 
@@ -9944,7 +9944,7 @@ public class MainActivity extends AppCompatActivity {
                 } catch (Exception ex) {
                     runOnUiThread(() -> {
                         poolHandoffBusy = false;
-                        toast(getString(R.string.toast_pool_error_fmt, ex.getMessage()));
+                        toast(getString(R.string.toast_pool_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                     });
                 }
             });
@@ -10047,7 +10047,7 @@ public class MainActivity extends AppCompatActivity {
                             pendingSharedFeedExpiresAt = SystemClock.uptimeMillis() + (15L * 60L * 1000L);
                             armed = true;
                         } catch (Exception ex) {
-                            Log.w("MusePool", "fileprovider arm failed: " + ex.getMessage());
+                            Log.w("MusePool", "fileprovider arm failed: " + LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage()));
                         }
                     }
                     mainHandler.postDelayed(() -> runPendingReveal(ctx.revealToken), 350L);
@@ -10108,7 +10108,7 @@ public class MainActivity extends AppCompatActivity {
                     syncCurrentWebViewPoolHistory();
                     toast(getString(R.string.toast_pool_member_readded_fmt, existingAcct.name));
                 } catch (Exception ex) {
-                    toast(getString(R.string.toast_pool_error_fmt, ex.getMessage()));
+                    toast(getString(R.string.toast_pool_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                 }
             });
             b.setNeutralButton(R.string.pool_unavail_btn_open_standalone, (d, w) -> {
@@ -10310,7 +10310,7 @@ public class MainActivity extends AppCompatActivity {
                         toast(getString(R.string.toast_pool_created_fmt, created.name));
                         activateMergedPool(created.id);
                     } catch (Exception ex) {
-                        toast(getString(R.string.toast_pool_error_fmt, ex.getMessage()));
+                        toast(getString(R.string.toast_pool_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                     }
                 });
     }
@@ -10345,7 +10345,7 @@ public class MainActivity extends AppCompatActivity {
                     syncCurrentWebViewPoolHistory();
                     toast(getString(R.string.toast_pool_updated_fmt, res.pool.name));
                 } catch (Exception ex) {
-                    toast(getString(R.string.toast_pool_error_fmt, ex.getMessage()));
+                    toast(getString(R.string.toast_pool_error_fmt, LocaleHelper.localizeErrorMessage(effectiveLanguage(), ex.getMessage())));
                 }
             };
             if (!removed.isEmpty()) {

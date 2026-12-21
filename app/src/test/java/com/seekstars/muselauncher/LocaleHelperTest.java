@@ -168,6 +168,33 @@ public class LocaleHelperTest {
     }
 
     @Test
+    public void localizeErrorMessageTranslatesKnownMessages() {
+        // Pesan persis dari throw new IOException(...) di store/helper
+        assertEquals("Ruang kerja tidak ditemukan",
+                LocaleHelper.localizeErrorMessage("id", "Workspace not found"));
+        assertEquals("Ruang kerja tidak ditemukan: ws-42",
+                LocaleHelper.localizeErrorMessage("id", "Workspace not found: ws-42"));
+        assertEquals("File ZIP plugin tidak ditemukan",
+                LocaleHelper.localizeErrorMessage("id", "Plugin zip file not found"));
+        assertEquals("ID plugin tidak valid: bad id",
+                LocaleHelper.localizeErrorMessage("id", "Invalid plugin id: bad id"));
+        assertEquals("Tidak dapat membuat direktori handoff: /tmp/x",
+                LocaleHelper.localizeErrorMessage("id", "Cannot create handoff dir: /tmp/x"));
+        assertEquals("未找到工作区",
+                LocaleHelper.localizeErrorMessage("zh", "Workspace not found"));
+        // Bahasa Inggris/system: tidak diubah
+        assertEquals("Workspace not found",
+                LocaleHelper.localizeErrorMessage("en", "Workspace not found"));
+        assertEquals("Workspace not found",
+                LocaleHelper.localizeErrorMessage("system", "Workspace not found"));
+        // Pesan tak dikenal (mis. dari framework/OS) diteruskan apa adanya
+        assertEquals("Permission Denied",
+                LocaleHelper.localizeErrorMessage("id", "Permission Denied"));
+        assertEquals(null, LocaleHelper.localizeErrorMessage("id", null));
+        assertEquals("", LocaleHelper.localizeErrorMessage("id", ""));
+    }
+
+    @Test
     public void stringResourcesHaveMatchingKeysAndPlaceholders() throws Exception {
         File enFile = new File("src/main/res/values/strings.xml");
         File zhFile = new File("src/main/res/values-zh/strings.xml");
