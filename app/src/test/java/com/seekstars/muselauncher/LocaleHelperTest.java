@@ -156,7 +156,7 @@ public class LocaleHelperTest {
         // bukan salinan Inggris — inilah yang dilihat pengguna saat memilih Indonesia.
         assertEquals("Akun Muse", id.get("drawer_title"));
         assertEquals("Tambah Akun Muse", id.get("add_account"));
-        assertEquals("Menu", id.get("cd_more_actions"));
+        assertEquals("Tindakan lainnya", id.get("cd_more_actions"));
         assertEquals("Muse Accounts", en.get("drawer_title"));
         // Mayoritas string harus diterjemahkan (bukan identik dengan Inggris)
         int differ = 0;
