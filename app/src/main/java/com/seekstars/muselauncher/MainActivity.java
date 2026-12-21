@@ -447,30 +447,6 @@ public class MainActivity extends AppCompatActivity {
                 darkTheme ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
         super.onCreate(savedInstanceState);
         LocaleHelper.applyLanguage(this, store.getLanguage());
-        {
-            try {
-                android.content.res.Configuration pcfg = getResources().getConfiguration();
-                android.os.LocaleList ploc = pcfg.getLocales();
-                StringBuilder contextProbe = new StringBuilder();
-                for (String tag : new String[]{"id", "id-ID", "in-ID"}) {
-                    android.content.res.Configuration explicit = new android.content.res.Configuration(pcfg);
-                    explicit.setLocales(android.os.LocaleList.forLanguageTags(tag));
-                    Context localized = createConfigurationContext(explicit);
-                    contextProbe.append(" ").append(tag).append("=")
-                            .append(localized.getString(R.string.gs_title))
-                            .append("/").append(localized.getResources().getConfiguration().getLocales());
-                }
-                Log.i("MuseLocaleProbe", "afterCreate configLocales=" + ploc
-                        + " default=" + Locale.getDefault()
-                        + " pref=" + (store != null ? store.getLanguage() : "?")
-                        + " activity=[" + getString(R.string.gs_title) + "]"
-                        + " app=[" + getApplicationContext().getString(R.string.gs_title) + "]"
-                        + " explicit:" + contextProbe
-                        + " appLocales=" + androidx.appcompat.app.AppCompatDelegate.getApplicationLocales());
-            } catch (Throwable t) {
-                Log.i("MuseLocaleProbe", "probe failed: " + t);
-            }
-        }
 
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             showWebViewUpgradeDialog();
