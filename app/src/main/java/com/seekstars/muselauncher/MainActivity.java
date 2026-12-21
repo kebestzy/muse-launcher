@@ -970,9 +970,10 @@ public class MainActivity extends AppCompatActivity {
 
     private Configuration nightModeConfiguration() {
         Configuration cfg = new Configuration(getResources().getConfiguration());
-        // 与语言偏好保持一致：drawer/dialog 等本地 inflate 不能只叠加夜模式而漏掉语言，
-        // 否则即便 Activity 已按目标语言创建，themedContext() 仍取系统语言资源。
-        LocaleHelper.applyLocaleToConfiguration(cfg, store != null ? store.getLanguage() : null);
+        // 不在此重设语言：手工改 cfg 的 locale 会让 createConfigurationContext
+        // 产出的 Resources 绕过框架 per-app locale 解析（13 实机已验证表现为
+        // 恒英文）。语言由 Activity 自身 Resources（框架/AppCompat 已应用）
+        // 继承，这里只叠加夜模式。
         cfg.uiMode = (cfg.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
                 | (darkTheme ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
         return cfg;

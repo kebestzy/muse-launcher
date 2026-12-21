@@ -375,26 +375,26 @@ public final class LocaleHelper {
     }
 
     /**
-     * 用已保存的界面语言包装 Context（供 Activity#attachBaseContext 调用，不做最终 attach）。
-     * 调用方必须把返回值交给 super.attachBaseContext(...)（即 AppCompat 的 attachBaseContext2），
-     * 让 AppCompat 在此基础上叠加自己的 override；直接 attach 包装后的 Context 会被
-     * AppCompat 用应用级 configuration 覆盖回系统语言。
-     * 同时设置进程默认 Locale，保证未走资源配置的代码路径也拿到目标语言。
+     * 供 attachBaseContext 在 AppCompat 之前调用：只同步进程默认 Locale，
+     * 不创建 configuration context。原因（已在 Android 13 实机验证）：
+     * createConfigurationContext 造出的定制 config 会让 AppCompat 在 <33
+     * 走不进它自己的 locale override 路径、且在 33+ 框架根本不接管该
+     * Activity 的资源解析，最终 string 恒回退默认（英文）。
+     * 本方法刻意保持 base 原样返回，语言切换完全交给框架 per-app locale
+     * （Android 13+，配 locales_config）与 AppCompat 的
+     * setApplicationLocales（<13，两者都在 super.onCreate 之后生效）。
      */
     public static Context wrapContextForAttach(Context base) {
         if (base == null) return null;
         try {
             String pref = AccountsStore.readStoredLanguage(base);
             String effective = resolveEffectiveLanguage(pref, systemLanguageTag(base));
-            Locale locale = toLocale(effective);
-            Locale.setDefault(locale);
-            Configuration cfg = new Configuration(base.getResources().getConfiguration());
-            cfg.setLocales(new android.os.LocaleList(locale));
-            cfg.setLocale(locale);
-            return base.createConfigurationContext(cfg);
+            // 仅同步进程默认 Locale（供 Locale.getDefault() 等代码路径），
+            // 资源解析交给框架/AppCompat，绝不在此造定制 Configuration。
+            Locale.setDefault(toLocale(effective));
         } catch (Exception ignored) {
-            return base;
         }
+        return base;
     }
 
     /**
