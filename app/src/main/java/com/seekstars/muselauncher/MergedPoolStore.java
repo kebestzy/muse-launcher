@@ -335,16 +335,30 @@ public final class MergedPoolStore {
     }
 
     public MergedAccountPool createPool(String name, Collection<Long> memberAccountIds, long nowMs) throws IOException {
+        return createPool(name, memberAccountIds, nowMs, LocaleHelper.LANG_ZH);
+    }
+
+    public MergedAccountPool createPool(String name, Collection<Long> memberAccountIds, long nowMs, String lang) throws IOException {
         List<Long> ids = normalizeMemberIds(memberAccountIds);
-        if (ids.size() < 2) throw new IllegalArgumentException("合并账号池至少需要选择 2 个账号");
-        String cleanName = (name == null || name.trim().isEmpty()) ? "合并工作组" : name.trim();
+        if (ids.size() < 2) {
+            throw new IllegalArgumentException(LocaleHelper.pick(lang,
+                    "合并账号池至少需要选择 2 个账号",
+                    "A merged pool requires at least 2 accounts",
+                    "Grup gabungan memerlukan minimal 2 akun"));
+        }
+        String cleanName = (name == null || name.trim().isEmpty())
+                ? LocaleHelper.pick(lang, "合并工作组", "Merged Workgroup", "Grup Kerja Gabungan")
+                : name.trim();
         if (cleanName.length() > 24) cleanName = cleanName.substring(0, 24);
 
         synchronized (gate) {
             for (Long id : ids) {
                 for (MergedAccountPool p : pools) {
                     if (p.memberAccountIds.contains(id)) {
-                        throw new IllegalStateException("账号 #" + id + " 已在合并组「" + p.name + "」中，请先移出再合并");
+                        throw new IllegalStateException(LocaleHelper.pick(lang,
+                                "账号 #" + id + " 已在合并组「" + p.name + "」中，请先移出再合并",
+                                "Account #" + id + " is already in merged pool \"" + p.name + "\"; remove it first before merging",
+                                "Akun #" + id + " sudah ada di grup gabungan \"" + p.name + "\"; keluarkan dulu sebelum menggabungkan"));
                     }
                 }
             }
@@ -378,17 +392,33 @@ public final class MergedPoolStore {
 
     public PoolUpdateResult updatePoolMembers(String poolId, String newName, Collection<Long> newMemberAccountIds,
                                               Map<Long, String> accountNameSnapshots, long nowMs) throws IOException {
+        return updatePoolMembers(poolId, newName, newMemberAccountIds, accountNameSnapshots, nowMs, LocaleHelper.LANG_ZH);
+    }
+
+    public PoolUpdateResult updatePoolMembers(String poolId, String newName, Collection<Long> newMemberAccountIds,
+                                              Map<Long, String> accountNameSnapshots, long nowMs, String lang) throws IOException {
         List<Long> ids = normalizeMemberIds(newMemberAccountIds);
-        if (ids.isEmpty()) throw new IllegalArgumentException("至少需保留 1 个账号（如需清空请直接解散合并组）");
+        if (ids.isEmpty()) {
+            throw new IllegalArgumentException(LocaleHelper.pick(lang,
+                    "至少需保留 1 个账号（如需清空请直接解散合并组）",
+                    "Keep at least 1 account (dissolve the merged pool to clear it)",
+                    "Pertahankan minimal 1 akun (bubarkan grup gabungan untuk mengosongkannya)"));
+        }
 
         synchronized (gate) {
             MergedAccountPool pool = findPoolRawNoLock(poolId);
-            if (pool == null) throw new IllegalStateException("合并组不存在");
+            if (pool == null) {
+                throw new IllegalStateException(LocaleHelper.pick(lang,
+                        "合并组不存在", "Merged pool not found", "Grup gabungan tidak ditemukan"));
+            }
 
             for (Long id : ids) {
                 for (MergedAccountPool other : pools) {
                     if (!other.id.equals(poolId) && other.memberAccountIds.contains(id)) {
-                        throw new IllegalStateException("账号 #" + id + " 已属于合并组「" + other.name + "」");
+                        throw new IllegalStateException(LocaleHelper.pick(lang,
+                                "账号 #" + id + " 已属于合并组「" + other.name + "」",
+                                "Account #" + id + " already belongs to merged pool \"" + other.name + "\"",
+                                "Akun #" + id + " sudah menjadi anggota grup gabungan \"" + other.name + "\""));
                     }
                 }
             }
@@ -842,6 +872,10 @@ public final class MergedPoolStore {
      * 4) 全部周额与余额均不可用 -> ALL_EXHAUSTED。
      */
     public QuotaDecision evaluateQuotaAction(String poolId, long currentAccountId, long nowMs) {
+        return evaluateQuotaAction(poolId, currentAccountId, nowMs, LocaleHelper.LANG_ZH);
+    }
+
+    public QuotaDecision evaluateQuotaAction(String poolId, long currentAccountId, long nowMs, String lang) {
         synchronized (gate) {
             MergedAccountPool pool = findPoolRawNoLock(poolId);
             if (pool == null || pool.memberAccountIds.isEmpty()) {
@@ -853,7 +887,11 @@ public final class MergedPoolStore {
             int curTier = classifyMemberTier(pool, currentAccountId, nowMs);
 
             if (curTier <= TIER_WEEKLY_UNKNOWN) {
-                return new QuotaDecision(QUOTA_ACTION_OK, currentAccountId, weeklyCount, balanceCount, earliestReset, "当前账号周额可用");
+                return new QuotaDecision(QUOTA_ACTION_OK, currentAccountId, weeklyCount, balanceCount, earliestReset,
+                        LocaleHelper.pick(lang,
+                                "当前账号周额可用",
+                                "Weekly quota is available for the current account",
+                                "Kuota mingguan akun saat ini tersedia"));
             }
 
             List<Long> weeklyOthers = new ArrayList<>();
@@ -868,7 +906,11 @@ public final class MergedPoolStore {
             if (!weeklyOthers.isEmpty()) {
                 sortWeeklyCandidatesNoLock(pool, weeklyOthers, currentAccountId, nowMs, true);
                 return new QuotaDecision(QUOTA_ACTION_SILENT_SWITCH_WEEKLY, weeklyOthers.get(0),
-                        weeklyCount, balanceCount, earliestReset, "当前账号周额受限，自动切换至有周额成员");
+                        weeklyCount, balanceCount, earliestReset,
+                        LocaleHelper.pick(lang,
+                                "当前账号周额受限，自动切换至有周额成员",
+                                "Current account's weekly quota is limited; automatically switching to a member with weekly quota",
+                                "Kuota mingguan akun saat ini terbatas; otomatis beralih ke anggota yang memiliki kuota mingguan"));
             }
 
             if (curTier == TIER_BALANCE_ONLY || !balanceOthers.isEmpty()) {
@@ -876,18 +918,34 @@ public final class MergedPoolStore {
                 long balanceTarget = curTier == TIER_BALANCE_ONLY ? currentAccountId : balanceOthers.get(0);
                 if (!isBalanceApproved(pool, nowMs)) {
                     return new QuotaDecision(QUOTA_ACTION_CONFIRM_BALANCE, balanceTarget,
-                            0, balanceCount, earliestReset, "组内所有账号周额已用完，继续使用将开始消耗余额");
+                            0, balanceCount, earliestReset,
+                            LocaleHelper.pick(lang,
+                                    "组内所有账号周额已用完，继续使用将开始消耗余额",
+                                    "All members' weekly quota is exhausted; continuing will start consuming balance",
+                                    "Kuota mingguan semua anggota sudah habis; melanjutkan akan mulai memakai saldo"));
                 }
                 if (curTier == TIER_BALANCE_ONLY) {
                     return new QuotaDecision(QUOTA_ACTION_OK, currentAccountId,
-                            0, balanceCount, earliestReset, "已确认使用余额模式");
+                            0, balanceCount, earliestReset,
+                            LocaleHelper.pick(lang,
+                                    "已确认使用余额模式",
+                                    "Balance mode confirmed",
+                                    "Mode saldo telah dikonfirmasi"));
                 }
                 return new QuotaDecision(QUOTA_ACTION_SILENT_SWITCH_BALANCE, balanceOthers.get(0),
-                        0, balanceCount, earliestReset, "当前账号余额受限，自动切换至下一余额成员");
+                        0, balanceCount, earliestReset,
+                        LocaleHelper.pick(lang,
+                                "当前账号余额受限，自动切换至下一余额成员",
+                                "Current account's balance is limited; automatically switching to the next member with balance",
+                                "Saldo akun saat ini terbatas; otomatis beralih ke anggota berikutnya yang memiliki saldo"));
             }
 
             return new QuotaDecision(QUOTA_ACTION_ALL_EXHAUSTED, 0L,
-                    0, 0, earliestReset, "组内所有账号周额与余额均已用完");
+                    0, 0, earliestReset,
+                    LocaleHelper.pick(lang,
+                            "组内所有账号周额与余额均已用完",
+                            "All members' weekly quota and balance are exhausted",
+                            "Kuota mingguan dan saldo semua anggota telah habis"));
         }
     }
 
@@ -931,10 +989,20 @@ public final class MergedPoolStore {
     }
 
     public PoolRouteResult pickAccountForNewChat(String poolId, Boolean heavyMediaStickyOverride, long nowMs) throws IOException {
+        return pickAccountForNewChat(poolId, heavyMediaStickyOverride, nowMs, LocaleHelper.LANG_EN);
+    }
+
+    public PoolRouteResult pickAccountForNewChat(String poolId, Boolean heavyMediaStickyOverride, long nowMs, String lang) throws IOException {
         synchronized (gate) {
             MergedAccountPool pool = findPoolRawNoLock(poolId);
-            if (pool == null) throw new IllegalStateException("合并组不存在");
-            if (pool.memberAccountIds.isEmpty()) throw new IllegalStateException("合并组内无可用账号");
+            if (pool == null) {
+                throw new IllegalStateException(LocaleHelper.pick(lang,
+                        "合并组不存在", "Merged pool not found", "Grup gabungan tidak ditemukan"));
+            }
+            if (pool.memberAccountIds.isEmpty()) {
+                throw new IllegalStateException(LocaleHelper.pick(lang,
+                        "合并组内无可用账号", "No available accounts in the merged pool", "Tidak ada akun yang tersedia di grup gabungan"));
+            }
 
             boolean sticky = heavyMediaStickyOverride != null ? heavyMediaStickyOverride : pool.heavyMediaSticky;
             List<Long> weeklyPool = new ArrayList<>();
@@ -958,15 +1026,24 @@ public final class MergedPoolStore {
                 sortWeeklyCandidatesNoLock(pool, weeklyPool, curActive, nowMs, true);
                 chosen = weeklyPool.get(0);
                 reason = sticky
-                        ? "周额优先 · 重度媒体模式：选周额余量最足的子号并粘性驻留"
-                        : "周额优先 · 均衡轮转：优先分配给周额余量最足子号";
+                        ? LocaleHelper.pick(lang,
+                                "周额优先 · 重度媒体模式：选周额余量最足的子号并粘性驻留",
+                                "Weekly priority · heavy media mode: pick the member with the most weekly quota and stay sticky",
+                                "Prioritas mingguan · mode media berat: pilih anggota dengan sisa kuota mingguan terbanyak dan tetap melekat")
+                        : LocaleHelper.pick(lang,
+                                "周额优先 · 均衡轮转：优先分配给周额余量最足子号",
+                                "Weekly priority · balanced rotation: prefer the member with the most weekly quota",
+                                "Prioritas mingguan · rotasi seimbang: utamakan anggota dengan sisa kuota mingguan terbanyak");
             } else if (!balancePool.isEmpty()) {
                 allCooled = false;
                 allWeeklyExhausted = true;
                 willConsumeBalance = true;
                 sortBalanceCandidatesNoLock(pool, balancePool);
                 chosen = balancePool.get(0);
-                reason = "组内所有账号周额已用完，已选余额最足子号";
+                reason = LocaleHelper.pick(lang,
+                        "组内所有账号周额已用完，已选余额最足子号",
+                        "All members have used their weekly quota; selected the member with the highest balance",
+                        "Semua anggota telah menghabiskan kuota mingguan; memilih anggota dengan saldo terbanyak");
             } else {
                 allCooled = true;
                 allWeeklyExhausted = true;
@@ -982,7 +1059,10 @@ public final class MergedPoolStore {
                         })
                         .thenComparingInt(id -> ensureStatsNoLock(pool, id).dispatchCount));
                 chosen = all.get(0);
-                reason = "组内所有子号周额与余额均在冷却中，回退最早解冷子号";
+                reason = LocaleHelper.pick(lang,
+                        "组内所有子号周额与余额均在冷却中，回退最早解冷子号",
+                        "All members' weekly quota and balance are cooling down; falling back to the member that cools down soonest",
+                        "Kuota mingguan dan saldo semua anggota sedang jeda; kembali ke anggota yang jeda-nya berakhir paling cepat");
             }
 
             PoolMemberStats st = ensureStatsNoLock(pool, chosen);
@@ -999,9 +1079,17 @@ public final class MergedPoolStore {
 
     public PoolRouteResult triggerQuotaHandoff(String poolId, long fromAccountId, boolean markFromCooldown,
                                                String reason, long cooldownMs, long nowMs) throws IOException {
+        return triggerQuotaHandoff(poolId, fromAccountId, markFromCooldown, reason, cooldownMs, nowMs, LocaleHelper.LANG_EN);
+    }
+
+    public PoolRouteResult triggerQuotaHandoff(String poolId, long fromAccountId, boolean markFromCooldown,
+                                               String reason, long cooldownMs, long nowMs, String lang) throws IOException {
         synchronized (gate) {
             MergedAccountPool pool = findPoolRawNoLock(poolId);
-            if (pool == null) throw new IllegalStateException("合并组不存在");
+            if (pool == null) {
+                throw new IllegalStateException(LocaleHelper.pick(lang,
+                        "合并组不存在", "Merged pool not found", "Grup gabungan tidak ditemukan"));
+            }
 
             if (markFromCooldown && fromAccountId > 0L && pool.memberAccountIds.contains(fromAccountId)) {
                 PoolMemberStats fromSt = ensureStatsNoLock(pool, fromAccountId);
@@ -1033,7 +1121,11 @@ public final class MergedPoolStore {
                 saveNoLock();
                 boolean allWeekly = areAllWeeklyQuotasExhausted(pool, nowMs);
                 return new PoolRouteResult(0L, true, 0, pool.memberAccountIds.size(),
-                        "合并组内仅剩 1 个子号，无替补可切换", allWeekly, false);
+                        LocaleHelper.pick(lang,
+                                "合并组内仅剩 1 个子号，无替补可切换",
+                                "Only 1 member remains in the pool; no backup to switch to",
+                                "Hanya tersisa 1 anggota di grup; tidak ada cadangan untuk dialihkan"),
+                        allWeekly, false);
             }
 
             List<Long> weeklyOthers = new ArrayList<>();
@@ -1055,14 +1147,23 @@ public final class MergedPoolStore {
                 sortWeeklyCandidatesNoLock(pool, weeklyOthers, fromAccountId, nowMs, true);
                 target = weeklyOthers.get(0);
                 routeReason = markFromCooldown
-                        ? "周额优先：已自动切换至周额余量最足的替补子号续聊"
-                        : "已切换至周额余量最足的替补子号续聊";
+                        ? LocaleHelper.pick(lang,
+                                "周额优先：已自动切换至周额余量最足的替补子号续聊",
+                                "Weekly priority: automatically switched to the backup member with the most weekly quota to continue",
+                                "Prioritas mingguan: otomatis beralih ke anggota cadangan dengan sisa kuota mingguan terbanyak untuk melanjutkan")
+                        : LocaleHelper.pick(lang,
+                                "已切换至周额余量最足的替补子号续聊",
+                                "Switched to the backup member with the most weekly quota to continue",
+                                "Beralih ke anggota cadangan dengan sisa kuota mingguan terbanyak untuk melanjutkan");
             } else if (!balanceOthers.isEmpty()) {
                 allCooled = false;
                 willConsumeBalance = true;
                 sortBalanceCandidatesNoLock(pool, balanceOthers);
                 target = balanceOthers.get(0);
-                routeReason = "全部账号周额已用完，已切换至有余额的替补子号";
+                routeReason = LocaleHelper.pick(lang,
+                        "全部账号周额已用完，已切换至有余额的替补子号",
+                        "All members' weekly quota is exhausted; switched to a backup member with balance",
+                        "Kuota mingguan semua anggota habis; beralih ke anggota cadangan yang memiliki saldo");
             } else {
                 allCooled = true;
                 willConsumeBalance = false;
@@ -1070,7 +1171,10 @@ public final class MergedPoolStore {
                         .comparingLong((Long id) -> ensureStatsNoLock(pool, id).cooldownUntilMs)
                         .thenComparingInt(id -> ensureStatsNoLock(pool, id).dispatchCount));
                 target = others.get(0);
-                routeReason = "其他子号均在冷却中，已回退最早解冷替补号";
+                routeReason = LocaleHelper.pick(lang,
+                        "其他子号均在冷却中，已回退最早解冷替补号",
+                        "Other members are cooling down; fell back to the backup that cools down soonest",
+                        "Anggota lain sedang jeda; kembali ke cadangan yang jeda-nya berakhir paling cepat");
             }
 
             PoolMemberStats st = ensureStatsNoLock(pool, target);
@@ -1089,13 +1193,21 @@ public final class MergedPoolStore {
     public MergedPoolThread upsertThread(String poolId, long accountId, String chatUrl, String rawTitle,
                                          long stitchedFromAccountId, String stitchedSummary,
                                          Boolean heavyMediaSticky, long nowMs) {
-        return upsertThread(poolId, accountId, null, chatUrl, rawTitle, stitchedFromAccountId, stitchedSummary, heavyMediaSticky, nowMs);
+        return upsertThread(poolId, accountId, null, chatUrl, rawTitle, stitchedFromAccountId, stitchedSummary, heavyMediaSticky, nowMs, LocaleHelper.LANG_ZH);
     }
 
     public MergedPoolThread upsertThread(String poolId, long accountId, String accountNameSnapshot,
                                          String chatUrl, String rawTitle,
                                          long stitchedFromAccountId, String stitchedSummary,
                                          Boolean heavyMediaSticky, long nowMs) {
+        return upsertThread(poolId, accountId, accountNameSnapshot, chatUrl, rawTitle, stitchedFromAccountId,
+                stitchedSummary, heavyMediaSticky, nowMs, LocaleHelper.LANG_ZH);
+    }
+
+    public MergedPoolThread upsertThread(String poolId, long accountId, String accountNameSnapshot,
+                                         String chatUrl, String rawTitle,
+                                         long stitchedFromAccountId, String stitchedSummary,
+                                         Boolean heavyMediaSticky, long nowMs, String lang) {
         String normUrl = normalizeChatUrl(chatUrl);
         if (normUrl.isEmpty()) return null;
         synchronized (gate) {
@@ -1113,7 +1225,7 @@ public final class MergedPoolStore {
                     stubToUpgrade = t;
                 }
             }
-            String cleanTitle = cleanThreadTitle(rawTitle, pool.name);
+            String cleanTitle = cleanThreadTitle(rawTitle, pool.name, lang);
             String snap = accountNameSnapshot == null ? "" : accountNameSnapshot.trim();
             if (existing != null) {
                 if (stubToUpgrade != null) pool.threads.remove(stubToUpgrade);
@@ -1243,9 +1355,23 @@ public final class MergedPoolStore {
             boolean videoUsedKeyframesOnly,
             String userDraftInstruction,
             boolean chinese) throws IOException {
+        return saveHandoffPackage(poolId, poolName, fromAccountName, turns, mediaPayloads,
+                videoUsedKeyframesOnly, userDraftInstruction,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public SavedHandoffPackage saveHandoffPackage(
+            String poolId,
+            String poolName,
+            String fromAccountName,
+            List<HandoffTurn> turns,
+            List<ExtractedMediaPayload> mediaPayloads,
+            boolean videoUsedKeyframesOnly,
+            String userDraftInstruction,
+            String lang) throws IOException {
         return saveHandoffPackageWithPreSavedMedia(
                 null, poolId, poolName, fromAccountName, turns,
-                null, mediaPayloads, null, videoUsedKeyframesOnly, userDraftInstruction, chinese);
+                null, mediaPayloads, null, videoUsedKeyframesOnly, userDraftInstruction, lang);
     }
 
     public SavedHandoffPackage saveHandoffPackageWithPreSavedMedia(
@@ -1260,6 +1386,23 @@ public final class MergedPoolStore {
             boolean videoUsedKeyframesOnly,
             String userDraftInstruction,
             boolean chinese) throws IOException {
+        return saveHandoffPackageWithPreSavedMedia(preCreatedWorkDir, poolId, poolName, fromAccountName, turns,
+                preSavedMedia, mediaPayloads, extraPreviewDataUrls, videoUsedKeyframesOnly, userDraftInstruction,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public SavedHandoffPackage saveHandoffPackageWithPreSavedMedia(
+            File preCreatedWorkDir,
+            String poolId,
+            String poolName,
+            String fromAccountName,
+            List<HandoffTurn> turns,
+            List<File> preSavedMedia,
+            List<ExtractedMediaPayload> mediaPayloads,
+            List<String> extraPreviewDataUrls,
+            boolean videoUsedKeyframesOnly,
+            String userDraftInstruction,
+            String lang) throws IOException {
         long nowMs = System.currentTimeMillis();
         File dir = preCreatedWorkDir;
         if (dir == null) {
@@ -1268,7 +1411,7 @@ public final class MergedPoolStore {
             throw new IOException("Cannot create handoff dir: " + dir);
         }
 
-        String transcript = buildTranscriptMarkdown(poolName, fromAccountName, turns, userDraftInstruction, chinese);
+        String transcript = buildTranscriptMarkdown(poolName, fromAccountName, turns, userDraftInstruction, lang);
         File transcriptFile = new File(dir, "handoff_context.md");
         writeUtf8(transcriptFile, transcript);
 
@@ -1314,33 +1457,46 @@ public final class MergedPoolStore {
 
         cleanupOldMediaNoLock(nowMs, dir);
 
-        String prompt = buildHandoffPrompt(poolName, transcript, savedMedia, videoUsedKeyframesOnly, userDraftInstruction, chinese);
-        String stitchedHtml = buildStitchedHistoryHtml(poolName, fromAccountName, turns, previews, chinese);
+        String prompt = buildHandoffPrompt(poolName, transcript, savedMedia, videoUsedKeyframesOnly, userDraftInstruction, lang);
+        String stitchedHtml = buildStitchedHistoryHtml(poolName, fromAccountName, turns, previews, lang);
         return new SavedHandoffPackage(dir, transcriptFile, savedMedia, previews, videoUsedKeyframesOnly, prompt, stitchedHtml);
     }
 
     public static String buildTranscriptMarkdown(String poolName, String fromAccountName,
                                                  List<HandoffTurn> turns, String userDraft, boolean chinese) {
+        return buildTranscriptMarkdown(poolName, fromAccountName, turns, userDraft,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public static String buildTranscriptMarkdown(String poolName, String fromAccountName,
+                                                 List<HandoffTurn> turns, String userDraft, String lang) {
         StringBuilder sb = new StringBuilder();
-        sb.append(chinese
-                ? "# 【" + poolName + "】跨账号续接上下文（原节点：" + fromAccountName + "）\n\n"
-                : "# [" + poolName + "] Cross-Account Continuation Context (From: " + fromAccountName + ")\n\n");
+        sb.append(LocaleHelper.pick(lang,
+                "# 【" + poolName + "】跨账号续接上下文（原节点：" + fromAccountName + "）\n\n",
+                "# [" + poolName + "] Cross-Account Continuation Context (From: " + fromAccountName + ")\n\n",
+                "# [" + poolName + "] Konteks Lanjutan Antar-Akun (Dari: " + fromAccountName + ")\n\n"));
         if (turns == null || turns.isEmpty()) {
-            sb.append(chinese ? "（原对话无提取文本，请直接查看所附媒体文件与最新指令。）\n" : "(No prior transcript extracted.)\n");
+            sb.append(LocaleHelper.pick(lang,
+                    "（原对话无提取文本，请直接查看所附媒体文件与最新指令。）\n",
+                    "(No prior transcript extracted.)\n",
+                    "(Tidak ada transkrip sebelumnya yang diekstrak.)\n"));
         } else {
             int start = Math.max(0, turns.size() - 10);
             for (int i = start; i < turns.size(); i++) {
                 HandoffTurn t = turns.get(i);
                 String role = "user".equalsIgnoreCase(t.role)
-                        ? (chinese ? "用户" : "User")
-                        : (chinese ? "助手" : "Assistant");
+                        ? LocaleHelper.pick(lang, "用户", "User", "Pengguna")
+                        : LocaleHelper.pick(lang, "助手", "Assistant", "Asisten");
                 String body = t.text.trim();
                 if (body.length() > 2000) body = body.substring(0, 2000) + "\n…(truncated)";
                 sb.append("### ").append(role).append('\n').append(body).append("\n\n");
             }
         }
         if (userDraft != null && !userDraft.trim().isEmpty()) {
-            sb.append(chinese ? "### 用户本次待发修改/追问\n" : "### Pending Follow-up Instruction\n")
+            sb.append(LocaleHelper.pick(lang,
+                            "### 用户本次待发修改/追问\n",
+                            "### Pending Follow-up Instruction\n",
+                            "### Instruksi Lanjutan yang Tertunda\n"))
                     .append(userDraft.trim()).append('\n');
         }
         return sb.toString();
@@ -1349,46 +1505,50 @@ public final class MergedPoolStore {
     public static String buildHandoffPrompt(String poolName, String transcriptMarkdown,
                                             List<File> savedMedia, boolean videoUsedKeyframesOnly,
                                             String userDraft, boolean chinese) {
+        return buildHandoffPrompt(poolName, transcriptMarkdown, savedMedia, videoUsedKeyframesOnly, userDraft,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public static String buildHandoffPrompt(String poolName, String transcriptMarkdown,
+                                            List<File> savedMedia, boolean videoUsedKeyframesOnly,
+                                            String userDraft, String lang) {
         boolean hasMedia = savedMedia != null && !savedMedia.isEmpty();
         boolean hasDraft = userDraft != null && !userDraft.trim().isEmpty();
         StringBuilder sb = new StringBuilder();
-        if (chinese) {
-            if (hasDraft) {
-                if (videoUsedKeyframesOnly) {
-                    sb.append("请参考附件中的前序对话与视频关键帧，按以下要求继续：\n");
-                } else if (hasMedia) {
-                    sb.append("请结合附件中的前序对话与媒体文件继续：\n");
-                } else {
-                    sb.append("请参考附件中的前序对话继续：\n");
-                }
-                sb.append(userDraft.trim());
+        if (hasDraft) {
+            if (videoUsedKeyframesOnly) {
+                sb.append(LocaleHelper.pick(lang,
+                        "请参考附件中的前序对话与视频关键帧，按以下要求继续：\n",
+                        "Using the attached prior context and video keyframes, continue with:\n",
+                        "Gunakan konteks sebelumnya dan bingkai kunci video yang dilampirkan, lalu lanjutkan dengan:\n"));
+            } else if (hasMedia) {
+                sb.append(LocaleHelper.pick(lang,
+                        "请结合附件中的前序对话与媒体文件继续：\n",
+                        "Continuing from the attached prior context and media:\n",
+                        "Melanjutkan dari konteks sebelumnya dan media yang dilampirkan:\n"));
             } else {
-                if (videoUsedKeyframesOnly) {
-                    sb.append("已附上刚才的对话记录与原视频关键帧，请确认已承接并等待我的下一步修改指令。");
-                } else if (hasMedia) {
-                    sb.append("已附上刚才的对话记录与生成的媒体，请确认已承接并等待我的下一步指令。");
-                } else {
-                    sb.append("已附上刚才的对话记录，请确认已承接并等待我的下一步指令。");
-                }
+                sb.append(LocaleHelper.pick(lang,
+                        "请参考附件中的前序对话继续：\n",
+                        "Continuing from the attached prior context:\n",
+                        "Melanjutkan dari konteks sebelumnya yang dilampirkan:\n"));
             }
+            sb.append(userDraft.trim());
         } else {
-            if (hasDraft) {
-                if (videoUsedKeyframesOnly) {
-                    sb.append("Using the attached prior context and video keyframes, continue with:\n");
-                } else if (hasMedia) {
-                    sb.append("Continuing from the attached prior context and media:\n");
-                } else {
-                    sb.append("Continuing from the attached prior context:\n");
-                }
-                sb.append(userDraft.trim());
+            if (videoUsedKeyframesOnly) {
+                sb.append(LocaleHelper.pick(lang,
+                        "已附上刚才的对话记录与原视频关键帧，请确认已承接并等待我的下一步修改指令。",
+                        "Attached the prior context and video keyframes—please confirm and wait for my next edit.",
+                        "Konteks sebelumnya dan bingkai kunci video telah dilampirkan—mohon konfirmasi dan tunggu instruksi edit saya berikutnya."));
+            } else if (hasMedia) {
+                sb.append(LocaleHelper.pick(lang,
+                        "已附上刚才的对话记录与生成的媒体，请确认已承接并等待我的下一步指令。",
+                        "Attached the prior context and generated media—please confirm and wait for my next instruction.",
+                        "Konteks sebelumnya dan media yang dihasilkan telah dilampirkan—mohon konfirmasi dan tunggu instruksi berikutnya."));
             } else {
-                if (videoUsedKeyframesOnly) {
-                    sb.append("Attached the prior context and video keyframes—please confirm and wait for my next edit.");
-                } else if (hasMedia) {
-                    sb.append("Attached the prior context and generated media—please confirm and wait for my next instruction.");
-                } else {
-                    sb.append("Attached the prior conversation context—please confirm and wait for my next instruction.");
-                }
+                sb.append(LocaleHelper.pick(lang,
+                        "已附上刚才的对话记录，请确认已承接并等待我的下一步指令。",
+                        "Attached the prior conversation context—please confirm and wait for my next instruction.",
+                        "Konteks percakapan sebelumnya telah dilampirkan—mohon konfirmasi dan tunggu instruksi berikutnya."));
             }
         }
         return sb.toString().trim();
@@ -1396,6 +1556,12 @@ public final class MergedPoolStore {
 
     public static String buildStitchedHistoryHtml(String poolName, String fromAccountName,
                                                   List<HandoffTurn> turns, List<String> previewDataUrls, boolean chinese) {
+        return buildStitchedHistoryHtml(poolName, fromAccountName, turns, previewDataUrls,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public static String buildStitchedHistoryHtml(String poolName, String fromAccountName,
+                                                  List<HandoffTurn> turns, List<String> previewDataUrls, String lang) {
         StringBuilder sb = new StringBuilder();
         if (turns != null && !turns.isEmpty()) {
             List<HandoffTurn> clean = new ArrayList<>();
@@ -1438,9 +1604,10 @@ public final class MergedPoolStore {
             }
             sb.append("</div>");
         }
-        String divider = chinese
-                ? "已承接前序对话"
-                : "Continued from prior turns";
+        String divider = LocaleHelper.pick(lang,
+                "已承接前序对话",
+                "Continued from prior turns",
+                "Dilanjutkan dari giliran sebelumnya");
         sb.append("<div class=\"muse-stitch-divider\"><span>").append(htmlEncode(divider)).append("</span></div>");
         return sb.toString();
     }
@@ -1491,9 +1658,14 @@ public final class MergedPoolStore {
         }
     }
 
-    private static String cleanThreadTitle(String raw, String poolName) {
+    private static String cleanThreadTitle(String raw, String poolName, String lang) {
         String t = raw == null ? "" : raw.trim();
-        if (t.isEmpty() || "muse".equalsIgnoreCase(t)) return "【" + poolName + "】新对话";
+        if (t.isEmpty() || "muse".equalsIgnoreCase(t)) {
+            return LocaleHelper.pick(lang,
+                    "【" + poolName + "】新对话",
+                    "[" + poolName + "] New Chat",
+                    "[" + poolName + "] Chat Baru");
+        }
         if (t.length() > 64) t = t.substring(0, 64) + "…";
         return t;
     }
@@ -1522,7 +1694,8 @@ public final class MergedPoolStore {
                 if (po == null) continue;
                 MergedAccountPool p = new MergedAccountPool();
                 p.id = po.optString("id", "");
-                p.name = po.optString("name", "合并组");
+                p.name = po.optString("name", LocaleHelper.pick(LocaleHelper.LANG_EN,
+                        "合并组", "Merged Pool", "Grup Gabungan"));
                 p.avatar = po.optString("avatar", "");
                 p.hasImage = po.optBoolean("hasImage", false);
                 p.proxy = po.optString("proxy", "");

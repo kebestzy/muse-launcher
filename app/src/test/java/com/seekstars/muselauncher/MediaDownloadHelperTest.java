@@ -132,15 +132,24 @@ public class MediaDownloadHelperTest {
     public void formatTreeUriDisplay_andPrimaryRelativePath() {
         String dl = "content://com.android.externalstorage.documents/tree/primary%3ADownload%2FMyMuse";
         assertEquals("Download/MyMuse", MediaDownloadHelper.formatTreeUriDisplay(dl));
+        assertEquals("Download/MyMuse", MediaDownloadHelper.formatTreeUriDisplay(dl, LocaleHelper.LANG_ID));
         assertEquals("Download/MyMuse", MediaDownloadHelper.extractPrimaryRelativePath(dl));
 
         String root = "content://com.android.externalstorage.documents/tree/primary%3A";
-        assertEquals("内部存储根目录", MediaDownloadHelper.formatTreeUriDisplay(root));
+        assertEquals("Internal storage root", MediaDownloadHelper.formatTreeUriDisplay(root));
+        assertEquals("内部存储根目录", MediaDownloadHelper.formatTreeUriDisplay(root, LocaleHelper.LANG_ZH));
+        assertEquals("Akar penyimpanan internal", MediaDownloadHelper.formatTreeUriDisplay(root, LocaleHelper.LANG_ID));
         assertEquals("", MediaDownloadHelper.extractPrimaryRelativePath(root));
 
         String sd = "content://com.android.externalstorage.documents/tree/1234-ABCD%3AMuseFiles";
-        assertEquals("外置存储/MuseFiles", MediaDownloadHelper.formatTreeUriDisplay(sd));
+        assertEquals("External storage/MuseFiles", MediaDownloadHelper.formatTreeUriDisplay(sd));
+        assertEquals("外置存储/MuseFiles", MediaDownloadHelper.formatTreeUriDisplay(sd, LocaleHelper.LANG_ZH));
+        assertEquals("Penyimpanan eksternal/MuseFiles", MediaDownloadHelper.formatTreeUriDisplay(sd, LocaleHelper.LANG_ID));
         assertNull(MediaDownloadHelper.extractPrimaryRelativePath(sd));
+
+        String sdRoot = "content://com.android.externalstorage.documents/tree/1234-ABCD%3A";
+        assertEquals("External storage (1234-ABCD)", MediaDownloadHelper.formatTreeUriDisplay(sdRoot));
+        assertEquals("Penyimpanan eksternal (1234-ABCD)", MediaDownloadHelper.formatTreeUriDisplay(sdRoot, LocaleHelper.LANG_ID));
 
         assertEquals("", MediaDownloadHelper.formatTreeUriDisplay(""));
         assertEquals("", MediaDownloadHelper.formatTreeUriDisplay(null));

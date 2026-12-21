@@ -348,7 +348,7 @@ final class AvatarStore {
         int n;
         while ((n = in.read(buffer)) != -1) {
             if (Thread.currentThread().isInterrupted() || bytes.size() + n > MAX_INPUT_BYTES)
-                throw new IOException("头像文件过大或导入已取消");
+                throw new IOException("Avatar file too large or import cancelled");
             bytes.write(buffer, 0, n);
         }
         return bytes.toByteArray();

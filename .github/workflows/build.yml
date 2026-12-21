@@ -28,7 +28,25 @@ jobs:
         run: ./gradlew testDebugUnitTest --stacktrace
 
       - name: Build release APK
-        run: ./gradlew assembleRelease --stacktrace
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+            echo "Using release keystore from repository secrets (alias: $KEY_ALIAS)"
+          else
+            echo "::warning::RELEASE_KEYSTORE_BASE64 secret is not set; release APK falls back to debug signing"
+          fi
+          ./gradlew assembleRelease --stacktrace
+
+      - name: Verify APK signature
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs \
+            app/build/outputs/apk/release/app-release.apk
 
       - name: Generate SHA256 checksum
         run: |

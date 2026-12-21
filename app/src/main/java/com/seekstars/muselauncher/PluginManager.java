@@ -63,12 +63,16 @@ public final class PluginManager {
         public final String id;
         public final String name;
         public final String nameEn;
+        /** 可选印尼语插件名；为空时回退英文名。 */
+        public final String nameId;
         public final String version;
         public final int bridgeVersion;
         public final String platform;
         public final String author;
         public final String description;
         public final String descriptionEn;
+        /** 可选印尼语插件简介；为空时回退英文简介。 */
+        public final String descriptionId;
         public final String downloadUrl;
         public final String thumbnailUrl;
         public final String sha256;
@@ -84,15 +88,25 @@ public final class PluginManager {
         public CatalogEntry(String id, String name, String nameEn, String version, int bridgeVersion,
                             String platform, String author, String description, String descriptionEn,
                             String downloadUrl, String thumbnailUrl, String sha256, long sizeBytes) {
+            this(id, name, nameEn, "", version, bridgeVersion, platform, author,
+                    description, descriptionEn, "", downloadUrl, thumbnailUrl, sha256, sizeBytes);
+        }
+
+        public CatalogEntry(String id, String name, String nameEn, String nameId, String version,
+                            int bridgeVersion, String platform, String author, String description,
+                            String descriptionEn, String descriptionId, String downloadUrl,
+                            String thumbnailUrl, String sha256, long sizeBytes) {
             this.id = id;
-            this.name = name;
-            this.nameEn = nameEn;
+            this.name = name == null ? "" : name;
+            this.nameEn = nameEn == null ? "" : nameEn;
+            this.nameId = nameId == null ? "" : nameId;
             this.version = version;
             this.bridgeVersion = bridgeVersion;
             this.platform = PluginManifest.normalizePlatform(platform);
             this.author = author == null ? "" : author;
-            this.description = description;
-            this.descriptionEn = descriptionEn;
+            this.description = description == null ? "" : description;
+            this.descriptionEn = descriptionEn == null ? "" : descriptionEn;
+            this.descriptionId = descriptionId == null ? "" : descriptionId;
             this.downloadUrl = downloadUrl;
             this.thumbnailUrl = thumbnailUrl == null ? "" : thumbnailUrl;
             this.sha256 = sha256;
@@ -100,15 +114,27 @@ public final class PluginManager {
         }
 
         public String displayName(boolean zh) {
-            return zh ? name : (nameEn.isEmpty() ? name : nameEn);
+            return displayName(zh ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+        }
+
+        public String displayName(String lang) {
+            return PluginManifest.pickName(lang, id, name, nameEn, nameId);
         }
 
         public String displayDescription(boolean zh) {
-            return zh ? description : (descriptionEn.isEmpty() ? description : descriptionEn);
+            return displayDescription(zh ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+        }
+
+        public String displayDescription(String lang) {
+            return PluginManifest.pickDescription(lang, description, descriptionEn, descriptionId);
         }
 
         public String displayPlatformLabel(boolean zh) {
             return PluginManifest.formatPlatformLabel(platform, zh);
+        }
+
+        public String displayPlatformLabel(String lang) {
+            return PluginManifest.formatPlatformLabel(platform, lang);
         }
 
         public boolean isMobileCompatible() {
@@ -367,19 +393,19 @@ public final class PluginManager {
                 if (!url.startsWith("https://")) continue;
                 if (bridgeVersion < 1 || bridgeVersion > PluginManifest.SUPPORTED_BRIDGE_VERSION) continue;
                 String nameEn = o.optString("nameEn", "").trim();
-                if (nameEn.isEmpty()) nameEn = name;
+                String nameId = o.optString("nameId", "").trim();
                 String platform = PluginManifest.normalizePlatform(o.optString("platform", "multi"));
                 String author = o.optString("author", "").trim();
                 String desc = o.optString("description", "").trim();
                 String descEn = o.optString("descriptionEn", "").trim();
-                if (descEn.isEmpty()) descEn = desc;
+                String descId = o.optString("descriptionId", "").trim();
                 String thumbUrl = o.optString("thumbnailUrl", "").trim();
                 if (!thumbUrl.startsWith("https://")) thumbUrl = "";
                 String sha256 = o.optString("sha256", "").trim();
                 long sizeBytes = Math.max(0L, o.optLong("sizeBytes", 0L));
                 result.add(new CatalogEntry(
-                        id, name, nameEn, version, bridgeVersion, platform, author,
-                        desc, descEn, url, thumbUrl, sha256, sizeBytes));
+                        id, name, nameEn, nameId, version, bridgeVersion, platform, author,
+                        desc, descEn, descId, url, thumbUrl, sha256, sizeBytes));
             }
             return result;
         } catch (Exception e) {

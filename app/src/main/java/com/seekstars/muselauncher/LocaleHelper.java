@@ -62,6 +62,34 @@ public final class LocaleHelper {
         return LANG_EN;
     }
 
+    /**
+     * 三语（中/英/印尼）内联文案选择器：中文返回 zh，印尼语返回 id，其余（含 system/未知）返回 en。
+     * 目标语言为空时按 en -> zh -> id 顺序回退，均为空时返回空串。
+     */
+    public static String pick(String lang, String zh, String en, String id) {
+        String norm = normalize(lang);
+        if (LANG_ZH.equals(norm)) {
+            if (zh != null) return zh;
+            return en != null ? en : (id != null ? id : "");
+        }
+        if (LANG_ID.equals(norm)) {
+            if (id != null) return id;
+            return en != null ? en : (zh != null ? zh : "");
+        }
+        if (en != null) return en;
+        return zh != null ? zh : (id != null ? id : "");
+    }
+
+    /** 判断规范化后的语言是否为简体中文。 */
+    public static boolean isChinese(String lang) {
+        return LANG_ZH.equals(normalize(lang));
+    }
+
+    /** 判断规范化后的语言是否为印尼语。 */
+    public static boolean isIndonesian(String lang) {
+        return LANG_ID.equals(normalize(lang));
+    }
+
     /** 转为 AppCompatDelegate.setApplicationLocales 使用的 LocaleListCompat。 */
     public static LocaleListCompat toLocaleListCompat(String pref) {
         String norm = normalize(pref);

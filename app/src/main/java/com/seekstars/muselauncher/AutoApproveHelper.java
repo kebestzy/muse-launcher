@@ -26,11 +26,19 @@ public final class AutoApproveHelper {
     }
 
     public static String levelShortName(int level) {
+        return levelShortName(level, LocaleHelper.LANG_EN);
+    }
+
+    public static String levelShortName(int level, String lang) {
         switch (clampLevel(level)) {
-            case LEVEL_FOREGROUND: return "仅当前页";
-            case LEVEL_MULTI_ACCOUNT: return "多账号同步";
-            case LEVEL_FULL_BACKGROUND: return "全后台保活";
-            default: return "关闭";
+            case LEVEL_FOREGROUND:
+                return LocaleHelper.pick(lang, "仅当前页", "Active Tab", "Tab Aktif");
+            case LEVEL_MULTI_ACCOUNT:
+                return LocaleHelper.pick(lang, "多账号同步", "Multi-Account Sync", "Sinkronisasi Multiakun");
+            case LEVEL_FULL_BACKGROUND:
+                return LocaleHelper.pick(lang, "全后台保活", "Full Background", "Latar Belakang Penuh");
+            default:
+                return LocaleHelper.pick(lang, "关闭", "Off", "Mati");
         }
     }
 

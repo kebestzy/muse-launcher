@@ -605,6 +605,10 @@ public final class MediaDownloadHelper {
 
     /** 将 SAF Tree URI 格式化为易读的目录路径（如 Download/Muse、SD卡/Muse） */
     public static String formatTreeUriDisplay(String treeUri) {
+        return formatTreeUriDisplay(treeUri, LocaleHelper.LANG_EN);
+    }
+
+    public static String formatTreeUriDisplay(String treeUri, String lang) {
         if (treeUri == null || treeUri.trim().isEmpty()) return "";
         String docId = extractTreeDocId(treeUri);
         if (docId == null || docId.isEmpty()) return treeUri;
@@ -613,9 +617,12 @@ public final class MediaDownloadHelper {
             String volume = docId.substring(0, colon);
             String path = trimSlashes(docId.substring(colon + 1));
             if ("primary".equalsIgnoreCase(volume)) {
-                return path.isEmpty() ? "内部存储根目录" : path;
+                return path.isEmpty()
+                        ? LocaleHelper.pick(lang, "内部存储根目录", "Internal storage root", "Akar penyimpanan internal")
+                        : path;
             }
-            return path.isEmpty() ? ("外置存储(" + volume + ")") : ("外置存储/" + path);
+            String extLabel = LocaleHelper.pick(lang, "外置存储", "External storage", "Penyimpanan eksternal");
+            return path.isEmpty() ? (extLabel + " (" + volume + ")") : (extLabel + "/" + path);
         }
         return trimSlashes(docId);
     }

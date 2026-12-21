@@ -327,4 +327,128 @@ public class MergedPoolStoreTest {
         assertEquals("switch_weekly", evG.detail);
         assertEquals("继续写完", evG.userDraft);
     }
+
+    @Test
+    public void localizedMessagesForIndonesianEnglishAndLegacyChinese() throws Exception {
+        File dir = tmp.newFolder("pool_i18n");
+        MergedPoolStore store = new MergedPoolStore(dir);
+        long t0 = 1_700_000_000_000L;
+        long resetAt = t0 + 7L * 24 * 3600 * 1000L;
+
+        MergedPoolStore.MergedAccountPool pool = store.createPool("Tim", Arrays.asList(1L, 2L), t0, "id");
+        assertEquals("Tim", pool.name);
+        try {
+            store.createPool("TooSmall", Collections.singletonList(99L), t0, "id");
+            fail("Expected IllegalArgumentException");
+        } catch (IllegalArgumentException ex) {
+            assertTrue(ex.getMessage().contains("minimal 2 akun"));
+        }
+        try {
+            store.createPool("TooSmall", Collections.singletonList(99L), t0, "en");
+            fail("Expected IllegalArgumentException");
+        } catch (IllegalArgumentException ex) {
+            assertTrue(ex.getMessage().contains("at least 2 accounts"));
+        }
+        assertEquals("合并工作组", store.createPool("", Arrays.asList(3L, 4L), t0 + 1).name);
+        assertEquals("Merged Workgroup", store.createPool("", Arrays.asList(5L, 6L), t0 + 2, "en").name);
+        assertEquals("Grup Kerja Gabungan", store.createPool("", Arrays.asList(7L, 8L), t0 + 3, "id").name);
+
+        store.updateMemberQuota(pool.id, 1L, 20, "SUFFICIENT", resetAt, 0L, 0L, "", "", t0 + 1000L);
+        MergedPoolStore.QuotaDecision decId = store.evaluateQuotaAction(pool.id, 1L, t0 + 2000L, "id");
+        assertEquals(MergedPoolStore.QUOTA_ACTION_OK, decId.action);
+        assertTrue(decId.reason.contains("Kuota mingguan"));
+        MergedPoolStore.QuotaDecision decEn = store.evaluateQuotaAction(pool.id, 1L, t0 + 2000L, "en");
+        assertTrue(decEn.reason.contains("Weekly quota"));
+        MergedPoolStore.QuotaDecision decZh = store.evaluateQuotaAction(pool.id, 1L, t0 + 2000L);
+        assertTrue(decZh.reason.contains("周额可用"));
+
+        MergedPoolStore.PoolRouteResult routeId = store.pickAccountForNewChat(pool.id, null, t0 + 3000L, "id");
+        assertTrue(routeId.reason.startsWith("Prioritas mingguan"));
+        MergedPoolStore.PoolRouteResult routeEn = store.pickAccountForNewChat(pool.id, null, t0 + 3500L, "en");
+        assertTrue(routeEn.reason.startsWith("Weekly priority"));
+        MergedPoolStore.PoolRouteResult routeZh = store.pickAccountForNewChat(pool.id, null, t0 + 3600L);
+        assertTrue(routeZh.reason.startsWith("周额优先"));
+
+        MergedPoolStore.MergedPoolThread thId = store.upsertThread(pool.id, 1L, "Muse 1",
+                "https://muse.ai/thread/11111111-1111", null, 0L, null, null, t0 + 4000L, "id");
+        assertNotNull(thId);
+        assertEquals("[Tim] Chat Baru", thId.title);
+        MergedPoolStore.MergedPoolThread thEn = store.upsertThread(pool.id, 2L, "Muse 2",
+                "https://muse.ai/thread/22222222-2222", null, 0L, null, null, t0 + 4100L, "en");
+        assertNotNull(thEn);
+        assertEquals("[Tim] New Chat", thEn.title);
+        MergedPoolStore.MergedPoolThread thZh = store.upsertThread(pool.id, 1L,
+                "https://muse.ai/thread/33333333-3333", null, 0L, null, null, t0 + 4200L);
+        assertNotNull(thZh);
+        assertEquals("【Tim】新对话", thZh.title);
+
+        java.util.List<MergedPoolStore.HandoffTurn> turns = Arrays.asList(
+                new MergedPoolStore.HandoffTurn("user", "Halo"),
+                new MergedPoolStore.HandoffTurn("assistant", "Hai"));
+        String transcriptId = MergedPoolStore.buildTranscriptMarkdown("Tim", "Akun 1", turns, "Lanjutkan", "id");
+        assertTrue(transcriptId.contains("[Tim] Konteks Lanjutan Antar-Akun"));
+        assertTrue(transcriptId.contains("### Pengguna"));
+        assertTrue(transcriptId.contains("### Asisten"));
+        assertTrue(transcriptId.contains("### Instruksi Lanjutan yang Tertunda"));
+        String transcriptEn = MergedPoolStore.buildTranscriptMarkdown("Tim", "Akun 1", turns, null, false);
+        assertTrue(transcriptEn.contains("[Tim] Cross-Account Continuation Context"));
+        String transcriptZh = MergedPoolStore.buildTranscriptMarkdown("Tim", "Akun 1", turns, null, true);
+        assertTrue(transcriptZh.contains("跨账号续接上下文"));
+        assertTrue(transcriptZh.contains("【Tim】"));
+
+        String handoffId = MergedPoolStore.buildHandoffPrompt(
+                "Tim", transcriptId, Collections.emptyList(), false, "Lanjutkan", "id");
+        assertTrue(handoffId.startsWith("Gunakan konteks sebelumnya"));
+        String handoffEn = MergedPoolStore.buildHandoffPrompt(
+                "Tim", transcriptId, Collections.emptyList(), false, null, "en");
+        assertTrue(handoffEn.startsWith("Attached the prior conversation context"));
+        String handoffZh = MergedPoolStore.buildHandoffPrompt(
+                "Tim", transcriptId, Collections.emptyList(), false, null, true);
+        assertTrue(handoffZh.startsWith("已附上刚才的对话记录"));
+
+        String stitchedId = MergedPoolStore.buildStitchedHistoryHtml("Tim", "Akun 1", turns, null, "id");
+        assertTrue(stitchedId.contains("Dilanjutkan dari giliran sebelumnya"));
+        String stitchedEn = MergedPoolStore.buildStitchedHistoryHtml("Tim", "Akun 1", turns, null, "en");
+        assertTrue(stitchedEn.contains("Continued from prior turns"));
+        String stitchedZh = MergedPoolStore.buildStitchedHistoryHtml("Tim", "Akun 1", turns, null, true);
+        assertTrue(stitchedZh.contains("已承接前序对话"));
+
+        MergedPoolStore.PoolRouteResult handoffRouteId = store.triggerQuotaHandoff(
+                pool.id, 1L, true, "quota", MergedPoolStore.DEFAULT_COOLDOWN_MS, t0 + 5000L, "id");
+        assertTrue(handoffRouteId.reason.contains("Prioritas mingguan"));
+        MergedPoolStore.PoolRouteResult handoffRouteEn = store.triggerQuotaHandoff(
+                pool.id, 1L, true, "quota", MergedPoolStore.DEFAULT_COOLDOWN_MS, t0 + 5100L, "en");
+        assertTrue(handoffRouteEn.reason.contains("Weekly priority"));
+
+        assertEquals("Dihapus", MergedPoolBridgeHelper.unavailableBadgeLabel(
+                MergedPoolStore.REASON_ACCOUNT_DELETED, "id"));
+        assertEquals("Dikeluarkan", MergedPoolBridgeHelper.unavailableBadgeLabel(
+                MergedPoolStore.REASON_MEMBER_REMOVED, "id"));
+        assertEquals("Belum masuk", MergedPoolBridgeHelper.unavailableBadgeLabel(
+                MergedPoolStore.REASON_ACCOUNT_LOGGED_OUT, "id"));
+        assertEquals("Akun berubah", MergedPoolBridgeHelper.unavailableBadgeLabel(
+                MergedPoolStore.REASON_ACCOUNT_CHANGED, "id"));
+        assertEquals("Tidak tersedia", MergedPoolBridgeHelper.unavailableBadgeLabel("other", "id"));
+        assertEquals("Deleted", MergedPoolBridgeHelper.unavailableBadgeLabel(
+                MergedPoolStore.REASON_ACCOUNT_DELETED, "en"));
+        assertEquals("已删除·不可用", MergedPoolBridgeHelper.unavailableBadgeLabel(
+                MergedPoolStore.REASON_ACCOUNT_DELETED, true));
+        assertEquals("", MergedPoolBridgeHelper.unavailableBadgeLabel("", "id"));
+
+        java.util.Map<Long, Boolean> logged = new java.util.HashMap<>();
+        logged.put(1L, true);
+        java.util.Set<Long> activeMembers = Collections.singleton(1L);
+        String jsId = MergedPoolBridgeHelper.buildInjectMergedHistoryScript(
+                "Tim", Collections.singletonList(thEn), "https://muse.ai/thread/22222222-2222",
+                null, activeMembers, logged, "id");
+        assertTrue(jsId.contains("Dikeluarkan"));
+        String jsEn = MergedPoolBridgeHelper.buildInjectMergedHistoryScript(
+                "Tim", Collections.singletonList(thEn), "https://muse.ai/thread/22222222-2222",
+                null, activeMembers, logged, "en");
+        assertTrue(jsEn.contains("Removed"));
+        String jsZh = MergedPoolBridgeHelper.buildInjectMergedHistoryScript(
+                "Tim", Collections.singletonList(thEn), "https://muse.ai/thread/22222222-2222",
+                null, activeMembers, logged, true);
+        assertTrue(jsZh.contains("已移出·不可用"));
+    }
 }

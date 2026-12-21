@@ -38,6 +38,11 @@ public final class SharedSpaceStore {
 
     public static final int CURRENT_SCHEMA_VERSION = 1;
     public static final String DEFAULT_WORKSPACE_NAME_ZH = "共享项目";
+
+    /** 新建项目时按当前界面语言给出默认名称（zh / en / id）。 */
+    public static String defaultWorkspaceName(String lang) {
+        return LocaleHelper.pick(lang, DEFAULT_WORKSPACE_NAME_ZH, "Shared Project", "Proyek Bersama");
+    }
     public static final int MAX_ARCHIVE_ENTRIES = 500;
     public static final long MAX_SINGLE_FILE_BYTES = 256L * 1024L * 1024L;
     public static final long MAX_TOTAL_ARCHIVE_BYTES = 1024L * 1024L * 1024L;
@@ -528,6 +533,14 @@ public final class SharedSpaceStore {
                                           long targetAccountId,
                                           Collection<String> selectedItemIds,
                                           boolean chinesePrompt) throws IOException {
+        return prepareFeedPayload(workspaceId, targetAccountId, selectedItemIds,
+                chinesePrompt ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public FeedPayload prepareFeedPayload(String workspaceId,
+                                          long targetAccountId,
+                                          Collection<String> selectedItemIds,
+                                          String lang) throws IOException {
         synchronized (gate) {
             pruneOldBundlesNoLock();
             WorkspaceIndex index = loadIndexNoLock();
@@ -570,7 +583,7 @@ public final class SharedSpaceStore {
                 String cleanName = sanitizeDisplayFileName(item.fileName, "artifact.bin");
                 File staged = new File(stageDir, cleanName);
                 copyFile(src, staged);
-                String prompt = buildSingleFilePrompt(e.name, item, chinesePrompt);
+                String prompt = buildSingleFilePrompt(e.name, item, lang);
                 return new FeedPayload(staged, cleanName, false, 1, prompt, Collections.singletonList(item));
             }
 
@@ -617,7 +630,7 @@ public final class SharedSpaceStore {
             }
             atomicRename(tmpZip, zipFile);
 
-            String prompt = buildMultiFilePrompt(e.name, zipName, bundleItems, chinesePrompt);
+            String prompt = buildMultiFilePrompt(e.name, zipName, bundleItems, lang);
             return new FeedPayload(zipFile, zipName, true, bundleItems.size(), prompt, bundleItems);
         }
     }
@@ -1284,16 +1297,29 @@ public final class SharedSpaceStore {
     }
 
     private static String buildSingleFilePrompt(String wsName, ArtifactItem item, boolean chinese) {
+        return buildSingleFilePrompt(wsName, item, chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    private static String buildSingleFilePrompt(String wsName, ArtifactItem item, String lang) {
         String src = item.sourceAccountName == null ? "" : item.sourceAccountName.trim();
-        if (chinese) {
+        if (LocaleHelper.isChinese(lang)) {
             String fromPart = src.isEmpty() ? "" : "（来源：" + src + "）";
             return "[共享区接力 · " + wsName + "] 已附上前置产物 `" + item.fileName + "`" + fromPart + "，请结合该附件继续完成后续任务。";
+        }
+        if (LocaleHelper.isIndonesian(lang)) {
+            String fromPart = src.isEmpty() ? "" : " (dari " + src + ")";
+            return "[Ruang Bersama · " + wsName + "] Artefak hulu `" + item.fileName + "` telah dilampirkan" + fromPart
+                    + ". Silakan periksa dan lanjutkan tugas.";
         }
         String fromEn = src.isEmpty() ? "" : " (from " + src + ")";
         return "[Shared Space · " + wsName + "] Attached upstream artifact `" + item.fileName + "`" + fromEn + ". Please inspect it and continue the task.";
     }
 
     private static String buildMultiFilePrompt(String wsName, String zipName, List<ArtifactItem> items, boolean chinese) {
+        return buildMultiFilePrompt(wsName, zipName, items, chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    private static String buildMultiFilePrompt(String wsName, String zipName, List<ArtifactItem> items, String lang) {
         StringBuilder names = new StringBuilder();
         int limit = Math.min(5, items.size());
         for (int i = 0; i < limit; i++) {
@@ -1301,9 +1327,13 @@ public final class SharedSpaceStore {
             names.append(items.get(i).fileName);
         }
         if (items.size() > 5) names.append(" ... (+").append(items.size() - 5).append(')');
-        if (chinese) {
+        if (LocaleHelper.isChinese(lang)) {
             return "[共享区接力 · " + wsName + "] 已附上打包产物 `" + zipName + "`（共 " + items.size()
                     + " 个文件：" + names + "）。请先解压并阅读 `manifest.json` / `README_HANDOFF.txt`，然后基于这些前置产物继续执行任务。";
+        }
+        if (LocaleHelper.isIndonesian(lang)) {
+            return "[Ruang Bersama · " + wsName + "] Bundel ruang kerja `" + zipName + "` telah dilampirkan (" + items.size()
+                    + " berkas: " + names + "). Harap ekstrak dan baca `manifest.json` / `README_HANDOFF.txt` terlebih dahulu, lalu lanjutkan tugas.";
         }
         return "[Shared Space · " + wsName + "] Attached workspace bundle `" + zipName + "` (" + items.size()
                 + " files: " + names + "). Please unzip it, read `manifest.json` / `README_HANDOFF.txt` first, and continue the task.";

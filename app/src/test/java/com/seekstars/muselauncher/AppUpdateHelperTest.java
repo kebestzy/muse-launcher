@@ -73,11 +73,11 @@ public class AppUpdateHelperTest {
     }
 
     @Test
-    public void updaterPointsAtUpstreamRepo() {
+    public void updaterPointsAtForkRepo() {
         assertTrue(AppUpdateHelper.RELEASES_API_URL
-                .contains("seekstars306/muse-launcher"));
+                .contains("kebestzy/muse-launcher"));
         assertTrue(AppUpdateHelper.RELEASES_WEB_URL
-                .contains("seekstars306/muse-launcher"));
+                .contains("kebestzy/muse-launcher"));
     }
 
     @Test

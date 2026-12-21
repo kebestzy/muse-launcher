@@ -34,4 +34,19 @@ public class AutoApproveHelperTest {
         assertEquals(AutoApproveHelper.LEVEL_OFF, AutoApproveHelper.clampLevel(-3));
         assertEquals(AutoApproveHelper.LEVEL_FULL_BACKGROUND, AutoApproveHelper.clampLevel(99));
     }
+
+    @Test
+    public void levelShortName_defaultsToEnglishAndSupportsChineseAndIndonesian() {
+        assertEquals("Active Tab", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_FOREGROUND));
+        assertEquals("Active Tab", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_FOREGROUND, "en"));
+        assertEquals("Active Tab", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_FOREGROUND, null));
+        assertEquals("Active Tab", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_FOREGROUND, "fr"));
+        assertEquals("仅当前页", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_FOREGROUND, "zh"));
+        assertEquals("Tab Aktif", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_FOREGROUND, "id"));
+        assertEquals("Tab Aktif", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_FOREGROUND, "id-ID"));
+        assertEquals("Sinkronisasi Multiakun", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_MULTI_ACCOUNT, "id"));
+        assertEquals("Latar Belakang Penuh", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_FULL_BACKGROUND, "id"));
+        assertEquals("Mati", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_OFF, "id"));
+        assertEquals("Off", AutoApproveHelper.levelShortName(AutoApproveHelper.LEVEL_OFF));
+    }
 }

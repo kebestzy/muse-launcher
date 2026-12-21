@@ -188,6 +188,52 @@ public class SharedSpaceStoreTest {
     }
 
     @Test
+    public void defaultWorkspaceNameAndFeedPromptsAreLocalized() throws IOException {
+        assertEquals("共享项目", SharedSpaceStore.defaultWorkspaceName("zh"));
+        assertEquals("Shared Project", SharedSpaceStore.defaultWorkspaceName("en"));
+        assertEquals("Shared Project", SharedSpaceStore.defaultWorkspaceName(null));
+        assertEquals("Shared Project", SharedSpaceStore.defaultWorkspaceName("fr"));
+        assertEquals("Proyek Bersama", SharedSpaceStore.defaultWorkspaceName("id"));
+        assertEquals("Proyek Bersama", SharedSpaceStore.defaultWorkspaceName("id-ID"));
+
+        SharedSpaceStore store = new SharedSpaceStore(tempDir);
+        Map<Long, String> names = new HashMap<>();
+        names.put(1L, "Akun A");
+        names.put(2L, "Akun B");
+        SharedSpaceStore.WorkspaceInfo ws = store.createWorkspace("Proyek", Arrays.asList(1L, 2L), names);
+        File img = new File(tempDir, "cover.png");
+        Files.write(img.toPath(), new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 1});
+        SharedSpaceStore.ArtifactItem a = store.addFile(ws.id, img, 1L, "Akun A", null, null);
+        SharedSpaceStore.ArtifactItem b = store.addNoteText(ws.id, "catatan", 2L, "note", "Akun B");
+
+        SharedSpaceStore.FeedPayload singleId = store.prepareFeedPayload(
+                ws.id, 2L, Collections.singletonList(a.id), "id");
+        assertTrue(singleId.handoffPrompt.contains("[Ruang Bersama · Proyek]"));
+        assertTrue(singleId.handoffPrompt.contains("(dari Akun A)"));
+        SharedSpaceStore.FeedPayload singleIdUpper = store.prepareFeedPayload(
+                ws.id, 2L, Collections.singletonList(a.id), "id-ID");
+        assertTrue(singleIdUpper.handoffPrompt.contains("[Ruang Bersama · Proyek]"));
+        SharedSpaceStore.FeedPayload singleEn = store.prepareFeedPayload(
+                ws.id, 2L, Collections.singletonList(a.id), "en");
+        assertTrue(singleEn.handoffPrompt.contains("[Shared Space · Proyek]"));
+        assertTrue(singleEn.handoffPrompt.contains("(from Akun A)"));
+        SharedSpaceStore.FeedPayload singleZh = store.prepareFeedPayload(
+                ws.id, 2L, Collections.singletonList(a.id), true);
+        assertTrue(singleZh.handoffPrompt.contains("[共享区接力 · Proyek]"));
+
+        SharedSpaceStore.FeedPayload multiId = store.prepareFeedPayload(
+                ws.id, 1L, Arrays.asList(a.id, b.id), "id");
+        assertTrue(multiId.bundleZip);
+        assertTrue(multiId.handoffPrompt.startsWith("[Ruang Bersama · Proyek] Bundel ruang kerja"));
+        SharedSpaceStore.FeedPayload multiEn = store.prepareFeedPayload(
+                ws.id, 1L, Arrays.asList(a.id, b.id), "en");
+        assertTrue(multiEn.handoffPrompt.startsWith("[Shared Space · Proyek] Attached workspace bundle"));
+        SharedSpaceStore.FeedPayload multiZh = store.prepareFeedPayload(
+                ws.id, 1L, Arrays.asList(a.id, b.id), "zh");
+        assertTrue(multiZh.handoffPrompt.startsWith("[共享区接力 · Proyek]"));
+    }
+
+    @Test
     public void deleteLastWorkspaceLeavesStoreEmpty() throws IOException {
         SharedSpaceStore store = new SharedSpaceStore(tempDir);
         SharedSpaceStore.WorkspaceInfo ws = store.createWorkspace("临时", Collections.singletonList(1L), null);

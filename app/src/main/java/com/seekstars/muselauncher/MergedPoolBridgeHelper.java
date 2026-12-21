@@ -113,6 +113,10 @@ public final class MergedPoolBridgeHelper {
     }
 
     public static String buildStartBridgeScript(String poolId, String poolName, long accountId) {
+        return buildStartBridgeScript(poolId, poolName, accountId, LocaleHelper.LANG_EN);
+    }
+
+    public static String buildStartBridgeScript(String poolId, String poolName, long accountId, String lang) {
         String jsPoolId = JSONObject.quote(poolId == null ? "" : poolId);
         String jsPoolName = JSONObject.quote(poolName == null ? "" : poolName);
         return "(function(){"
@@ -263,7 +267,7 @@ public final class MergedPoolBridgeHelper {
                 + "      var btn=document.createElement('button');"
                 + "      btn.id='__muse_draft_switcher__';"
                 + "      btn.type='button';"
-                + "      btn.setAttribute('aria-label','打开聊天和旁聊');"
+                + "      btn.setAttribute('aria-label'," + JSONObject.quote(LocaleHelper.pick(lang, "打开聊天和旁聊", "Open chat and side chat", "Buka chat dan obrolan samping")) + ");"
                 + "      btn.className='bg-fill-blur-thick shadow-blur-elevation-01 text-body-medium text-text-primary flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full p-0';"
                 + "      btn.innerHTML='<svg viewBox=\"0 0 20 20\" width=\"20\" height=\"20\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3.5 6h13M3.5 10h13M3.5 14h13\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"/></svg>';"
                 + "      btn.addEventListener('click',function(ev){"
@@ -350,7 +354,7 @@ public final class MergedPoolBridgeHelper {
                 + "    btn.title=it.title+(it.acct?(' · '+it.acct):'')+(it.unavailable&&it.unavailableTag?(' ('+it.unavailableTag+')'):'');"
                 + "    var spT=document.createElement('span');spT.className='muse-mh-title';spT.textContent=it.title;btn.appendChild(spT);"
                 + "    if(it.unavailable){"
-                + "      var spB=document.createElement('span');spB.className='muse-mh-badge';spB.textContent=it.unavailableTag||'不可用';btn.appendChild(spB);"
+                + "      var spB=document.createElement('span');spB.className='muse-mh-badge';spB.textContent=it.unavailableTag||" + JSONObject.quote(LocaleHelper.pick(lang, "不可用", "Unavailable", "Tidak tersedia")) + ";btn.appendChild(spB);"
                 + "      btn.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();closeNativeDrawerIfOpen();emit({type:'OPEN_UNAVAILABLE_THREAD',threadId:it.id||'',accountId:it.accountId,url:it.url,title:it.title,detail:it.unavailableReason||'',acct:it.acct||''});});"
                 + "    }else{"
                 + "      if(it.age){var spA=document.createElement('span');spA.className='muse-mh-age';spA.textContent=it.age;btn.appendChild(spA);}"
@@ -443,18 +447,38 @@ public final class MergedPoolBridgeHelper {
 
     public static String buildInjectMergedHistoryScript(String poolName, List<MergedPoolStore.MergedPoolThread> threads,
                                                         String activeChatUrl, boolean chinese) {
-        return buildInjectMergedHistoryScript(poolName, threads, activeChatUrl, null, null, null, chinese);
+        return buildInjectMergedHistoryScript(poolName, threads, activeChatUrl,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public static String buildInjectMergedHistoryScript(String poolName, List<MergedPoolStore.MergedPoolThread> threads,
+                                                        String activeChatUrl, String lang) {
+        return buildInjectMergedHistoryScript(poolName, threads, activeChatUrl, null, null, null, lang);
     }
 
     public static String buildInjectMergedHistoryScript(String poolName, List<MergedPoolStore.MergedPoolThread> threads,
                                                         String activeChatUrl, Map<Long, String> accountNames, boolean chinese) {
-        return buildInjectMergedHistoryScript(poolName, threads, activeChatUrl, accountNames, null, null, chinese);
+        return buildInjectMergedHistoryScript(poolName, threads, activeChatUrl, accountNames, null, null,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public static String buildInjectMergedHistoryScript(String poolName, List<MergedPoolStore.MergedPoolThread> threads,
+                                                        String activeChatUrl, Map<Long, String> accountNames, String lang) {
+        return buildInjectMergedHistoryScript(poolName, threads, activeChatUrl, accountNames, null, null, lang);
     }
 
     public static String buildInjectMergedHistoryScript(String poolName, List<MergedPoolStore.MergedPoolThread> threads,
                                                         String activeChatUrl, Map<Long, String> accountNames,
                                                         java.util.Set<Long> activeMemberIds, Map<Long, Boolean> memberLoggedMap,
                                                         boolean chinese) {
+        return buildInjectMergedHistoryScript(poolName, threads, activeChatUrl, accountNames, activeMemberIds, memberLoggedMap,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public static String buildInjectMergedHistoryScript(String poolName, List<MergedPoolStore.MergedPoolThread> threads,
+                                                        String activeChatUrl, Map<Long, String> accountNames,
+                                                        java.util.Set<Long> activeMemberIds, Map<Long, Boolean> memberLoggedMap,
+                                                        String lang) {
         JSONArray arr = new JSONArray();
         boolean hasReal = false;
         if (threads != null) {
@@ -489,7 +513,7 @@ public final class MergedPoolBridgeHelper {
                 o.put("active", !unavail && activeChatUrl != null && activeChatUrl.equalsIgnoreCase(t.chatUrl));
                 o.put("unavailable", unavail);
                 o.put("unavailableReason", effReason);
-                o.put("unavailableTag", unavailableBadgeLabel(effReason, chinese));
+                o.put("unavailableTag", unavailableBadgeLabel(effReason, lang));
                 arr.put(o);
             } catch (JSONException ignored) {
             }
@@ -515,20 +539,24 @@ public final class MergedPoolBridgeHelper {
     }
 
     public static String unavailableBadgeLabel(String reason, boolean chinese) {
+        return unavailableBadgeLabel(reason, chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public static String unavailableBadgeLabel(String reason, String lang) {
         if (reason == null || reason.isEmpty()) return "";
         if (MergedPoolStore.REASON_ACCOUNT_DELETED.equals(reason)) {
-            return chinese ? "已删除·不可用" : "Deleted";
+            return LocaleHelper.pick(lang, "已删除·不可用", "Deleted", "Dihapus");
         }
         if (MergedPoolStore.REASON_MEMBER_REMOVED.equals(reason)) {
-            return chinese ? "已移出·不可用" : "Removed";
+            return LocaleHelper.pick(lang, "已移出·不可用", "Removed", "Dikeluarkan");
         }
         if (MergedPoolStore.REASON_ACCOUNT_LOGGED_OUT.equals(reason)) {
-            return chinese ? "未登录·不可用" : "Signed out";
+            return LocaleHelper.pick(lang, "未登录·不可用", "Signed out", "Belum masuk");
         }
         if (MergedPoolStore.REASON_ACCOUNT_CHANGED.equals(reason)) {
-            return chinese ? "账号变更·不可用" : "Changed";
+            return LocaleHelper.pick(lang, "账号变更·不可用", "Changed", "Akun berubah");
         }
-        return chinese ? "已失效·不可用" : "Unavailable";
+        return LocaleHelper.pick(lang, "已失效·不可用", "Unavailable", "Tidak tersedia");
     }
 
     public static String formatRelativeAge(long updatedAtMs, long nowMs) {

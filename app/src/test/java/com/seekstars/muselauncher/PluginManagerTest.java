@@ -225,4 +225,64 @@ public class PluginManagerTest {
         assertFalse(list.get(1).isMobileCompatible());
         assertEquals("仅 PC", list.get(1).displayPlatformLabel(true));
     }
+
+    @Test
+    public void manifestAndCatalog_supportIndonesianAndAvoidChineseFallbacks() {
+        String mfJson = "{\"id\":\"night-watch\",\"name\":\"深夜门禁\",\"nameEn\":\"Night Watch\","
+                + "\"nameId\":\"Penjaga Malam\",\"version\":\"0.1.0\",\"bridgeVersion\":1,"
+                + "\"platform\":\"mobile\",\"entry\":\"index.html\","
+                + "\"description\":\"测试插件\",\"descriptionEn\":\"Watch the night\","
+                + "\"descriptionId\":\"Menjaga malam\"}";
+        PluginManifest mf = PluginManifest.parse(mfJson);
+        assertEquals("深夜门禁", mf.displayName("zh"));
+        assertEquals("Night Watch", mf.displayName("en"));
+        assertEquals("Penjaga Malam", mf.displayName("id"));
+        assertEquals("Penjaga Malam", mf.displayName("id-ID"));
+        assertEquals("测试插件", mf.displayDescription("zh"));
+        assertEquals("Watch the night", mf.displayDescription("en"));
+        assertEquals("Menjaga malam", mf.displayDescription("id"));
+        assertEquals("仅手机", mf.displayPlatformLabel("zh"));
+        assertEquals("Mobile Only", mf.displayPlatformLabel("en"));
+        assertEquals("Hanya Ponsel", mf.displayPlatformLabel("id"));
+        assertEquals("PC · Ponsel", PluginManifest.formatPlatformLabel("multi", "id"));
+        assertEquals("PC · Mobile", PluginManifest.formatPlatformLabel(null, "en"));
+        assertEquals("Hanya PC", PluginManifest.formatPlatformLabel("desktop", LocaleHelper.LANG_ID));
+        assertEquals("PC / 手机", PluginManifest.formatPlatformLabel("multi", true));
+
+        assertEquals("Penjaga Malam", mf.toJson().optString("nameId"));
+        assertEquals("Menjaga malam", mf.toJson().optString("descriptionId"));
+
+        String cnOnly = "{\"id\":\"hadal-rescue\",\"name\":\"海沟3800\",\"version\":\"0.3.5\","
+                + "\"entry\":\"index.html\",\"description\":\"深海救援\"}";
+        PluginManifest cn = PluginManifest.parse(cnOnly);
+        assertEquals("海沟3800", cn.displayName("zh"));
+        assertEquals("Hadal Rescue", cn.displayName("en"));
+        assertEquals("Hadal Rescue", cn.displayName("id"));
+        assertEquals("", cn.displayDescription("en"));
+        assertEquals("", cn.displayDescription("id"));
+        assertEquals("深海救援", cn.displayDescription("zh"));
+        assertTrue(PluginManifest.containsCjk("海沟"));
+        assertFalse(PluginManifest.containsCjk("Hadal"));
+        assertEquals("Night Watch", PluginManifest.humanizePluginId("night-watch"));
+        assertEquals("Hadal Rescue", PluginManifest.humanizePluginId("hadal_rescue"));
+        assertEquals("", PluginManifest.humanizePluginId("  "));
+
+        String catJson = "{\"plugins\":["
+                + "{\"id\":\"night-watch\",\"name\":\"深夜门禁\",\"nameEn\":\"Night Watch\",\"nameId\":\"Penjaga Malam\","
+                + "\"description\":\"测试插件\",\"descriptionEn\":\"Watch the night\",\"descriptionId\":\"Menjaga malam\","
+                + "\"version\":\"0.1.0\",\"bridgeVersion\":1,\"downloadUrl\":\"https://example.com/nw.zip\",\"sizeBytes\":10},"
+                + "{\"id\":\"hadal-rescue\",\"name\":\"海沟3800\",\"version\":\"0.3.5\",\"bridgeVersion\":1,"
+                + "\"downloadUrl\":\"https://example.com/h.zip\",\"sizeBytes\":10}"
+                + "]}";
+        List<PluginManager.CatalogEntry> list = PluginManager.parseCatalogJson(catJson);
+        assertEquals(2, list.size());
+        assertEquals("Penjaga Malam", list.get(0).displayName("id"));
+        assertEquals("Menjaga malam", list.get(0).displayDescription("id"));
+        assertEquals("Night Watch", list.get(0).displayName("en"));
+        assertEquals("Watch the night", list.get(0).displayDescription("en"));
+        assertEquals("Hadal Rescue", list.get(1).displayName("en"));
+        assertEquals("Hadal Rescue", list.get(1).displayName("id"));
+        assertEquals("", list.get(1).displayDescription("en"));
+        assertEquals("海沟3800", list.get(1).displayName("zh"));
+    }
 }

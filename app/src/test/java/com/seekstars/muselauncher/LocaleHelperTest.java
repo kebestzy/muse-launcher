@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class LocaleHelperTest {
@@ -81,6 +82,27 @@ public class LocaleHelperTest {
         assertEquals(LocaleHelper.LANG_ID, LocaleHelper.resolveEffectiveLanguage("system", "id-ID"));
         assertEquals(LocaleHelper.LANG_ID, LocaleHelper.resolveEffectiveLanguage("id", "en-US"));
         assertEquals(LocaleHelper.LANG_EN, LocaleHelper.resolveEffectiveLanguage("system", null));
+    }
+
+    @Test
+    public void pickSelectsLocalizedCopyWithSafeFallbacks() {
+        assertEquals("中文", LocaleHelper.pick("zh", "中文", "English", "Indonesia"));
+        assertEquals("中文", LocaleHelper.pick("zh-CN", "中文", "English", "Indonesia"));
+        assertEquals("English", LocaleHelper.pick("en", "中文", "English", "Indonesia"));
+        assertEquals("English", LocaleHelper.pick("system", "中文", "English", "Indonesia"));
+        assertEquals("English", LocaleHelper.pick(null, "中文", "English", "Indonesia"));
+        assertEquals("English", LocaleHelper.pick("fr", "中文", "English", "Indonesia"));
+        assertEquals("Indonesia", LocaleHelper.pick("id-ID", "中文", "English", "Indonesia"));
+        assertEquals("Indonesia", LocaleHelper.pick("id_ID", "中文", "English", "Indonesia"));
+        assertEquals("English", LocaleHelper.pick("id", "中文", "English", null));
+        assertEquals("中文", LocaleHelper.pick("id", "中文", null, null));
+        assertEquals("English", LocaleHelper.pick("zh", null, "English", "Indonesia"));
+        assertEquals("", LocaleHelper.pick("en", null, null, null));
+
+        assertTrue(LocaleHelper.isChinese("zh-TW"));
+        assertTrue(LocaleHelper.isIndonesian("id"));
+        assertFalse(LocaleHelper.isChinese("id"));
+        assertFalse(LocaleHelper.isIndonesian("en"));
     }
 
     @Test

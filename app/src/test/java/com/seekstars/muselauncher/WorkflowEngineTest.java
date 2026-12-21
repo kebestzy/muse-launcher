@@ -171,4 +171,81 @@ public class WorkflowEngineTest {
         assertEquals(1, wf2.nodes.get(0).artifactItemIds.size());
         assertNotNull(s2.getArtifactFile(imp.id, wf2.nodes.get(0).artifactItemIds.get(0)));
     }
+
+    @Test
+    public void localizedPromptsAndReasonsSupportIndonesianAndEnglish() throws IOException {
+        SharedSpaceStore.WorkspaceInfo ws = shared.createWorkspace("Proyek Uji", Arrays.asList(1L, 2L), null);
+        Map<Long, List<String>> caps = new HashMap<>();
+        caps.put(1L, Arrays.asList("browser", "writing"));
+        caps.put(2L, Arrays.asList("browser", "writing"));
+        engine.initWorkflow(ws.id, "Riset pasar", 1L, caps);
+        engine.compileDagFromJson(ws.id, "{\"nodes\":["
+                + "{\"node_id\":\"N-01\",\"title\":\"Kumpulkan data\",\"deps\":[],\"required_caps\":[\"browser\"],"
+                + "\"required_fields\":[\"summary\"],\"critic_required\":true}]}");
+
+        String plannerId = engine.buildPlannerPrompt(ws.id, "id");
+        assertTrue(plannerId.contains("Tahap Kompilasi Planner"));
+        assertFalse(containsCjk(plannerId));
+        String plannerEn = engine.buildPlannerPrompt(ws.id, "en");
+        assertTrue(plannerEn.contains("Planner Compilation"));
+        String plannerZh = engine.buildPlannerPrompt(ws.id, true);
+        assertTrue(plannerZh.contains("Planner 编译阶段"));
+
+        WorkflowEngine.AccountRecommendation recId = engine.recommendAccountForNode(ws.id, "N-01", false, "id");
+        assertEquals(1L, recId.accountId);
+        assertTrue(recId.reason.contains("Kemampuan cocok"));
+        WorkflowEngine.AccountRecommendation recEn = engine.recommendAccountForNode(ws.id, "N-01", false, "en");
+        assertTrue(recEn.reason.contains("Capability match"));
+        WorkflowEngine.AccountRecommendation recDefault = engine.recommendAccountForNode(ws.id, "N-01", false);
+        assertTrue(recDefault.reason.contains("Capability match"));
+
+        WorkflowEngine.DispatchPackage pkgId = engine.claimAndBuildDispatch(ws.id, "N-01", 1L, "id");
+        assertTrue(pkgId.prompt.contains("Tujuan utama proyek: Riset pasar"));
+        assertTrue(pkgId.prompt.contains("Instruksi tugas:"));
+        assertFalse(containsCjk(pkgId.prompt));
+
+        WorkflowEngine.L1SubmitResult badId = engine.submitNodeOutput(
+                ws.id, "N-01", "{\"x\":1}", 1L, "Akun 1", null, "id");
+        assertFalse(badId.passed);
+        assertTrue(badId.correctionPrompt.contains("Pemeriksaan Kontrak L1 Gagal"));
+        assertTrue(badId.correctionPrompt.contains("Field wajib hilang atau kosong"));
+        assertFalse(containsCjk(badId.correctionPrompt));
+
+        WorkflowEngine.L1SubmitResult okId = engine.submitNodeOutput(
+                ws.id, "N-01", "{\"summary\":\"Data terkumpul\"}", 1L, "Akun 1", null, "id");
+        assertTrue(okId.passed);
+        assertEquals(WorkflowEngine.STATUS_VERIFYING, okId.newStatus);
+
+        WorkflowEngine.DispatchPackage criticId = engine.buildCriticDispatch(ws.id, "N-01", 2L, "id");
+        assertTrue(criticId.prompt.contains("Critic Tinjauan Buta Lintas Akun L3"));
+        assertFalse(containsCjk(criticId.prompt));
+
+        WorkflowEngine.CriticSubmitResult replanId = engine.submitCriticVerdict(
+                ws.id, "N-01", "{\"verdict\":\"REPLAN\",\"issues\":[\"Pisahkan langkah\"]}", "id");
+        assertEquals("REPLAN", replanId.verdict);
+        assertTrue(replanId.replanPrompt.contains("Tambal Sulam Sub-DAG"));
+        assertTrue(replanId.replanPrompt.contains("Pisahkan langkah"));
+        assertFalse(containsCjk(replanId.replanPrompt));
+
+        engine.claimAndBuildDispatch(ws.id, "N-01", 1L, "id");
+        WorkflowEngine.CircuitBreakerResult t1 = engine.tripCapabilityCircuitBreaker(
+                ws.id, "N-01", 1L, "browser", WorkflowEngine.DEFAULT_COOLDOWN_MS, "id");
+        assertFalse(t1.poisonPillDetected);
+        assertTrue(t1.message.contains("diputus dan didinginkan"));
+        assertEquals(2L, t1.recommendedNextAccountId);
+
+        engine.claimAndBuildDispatch(ws.id, "N-01", 2L, "id");
+        WorkflowEngine.CircuitBreakerResult t2 = engine.tripCapabilityCircuitBreaker(
+                ws.id, "N-01", 2L, "browser", WorkflowEngine.DEFAULT_COOLDOWN_MS, "id");
+        assertTrue(t2.poisonPillDetected);
+        assertTrue(t2.message.contains("Perlindungan poison-pill"));
+
+        String reasonId = engine.buildReplanPrompt(ws.id, "Ulangi", "id");
+        assertTrue(reasonId.contains("Tambal Sulam Sub-DAG"));
+        assertFalse(containsCjk(reasonId));
+    }
+
+    private static boolean containsCjk(String s) {
+        return s != null && s.matches("(?s).*[\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff].*");
+    }
 }

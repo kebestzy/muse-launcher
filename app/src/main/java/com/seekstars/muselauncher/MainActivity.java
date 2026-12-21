@@ -842,7 +842,10 @@ public class MainActivity extends AppCompatActivity {
         if (launchIntent != null && launchIntent.getBooleanExtra("preview_update_dialog", false)) {
             AppUpdateHelper.ReleaseInfo sample = new AppUpdateHelper.ReleaseInfo(
                     "v1.4", "1.4", "Muse Launcher v1.4",
-                    "• 新增：应用内一键检查更新与代理下载安装\n• 新增：可配置自定义下载目录与悬浮实时进度卡\n• 新增：长按图片保存、顶部渐变加载条与视频真全屏\n• 优化：后台延迟回收与 R8 精简（安装包缩至 1.4 MB）",
+                    LocaleHelper.pick(effectiveLanguage(),
+                            "• 新增：应用内一键检查更新与代理下载安装\n• 新增：可配置自定义下载目录与悬浮实时进度卡\n• 新增：长按图片保存、顶部渐变加载条与视频真全屏\n• 优化：后台延迟回收与 R8 精简（安装包缩至 1.4 MB）",
+                            "• New: In-app one-tap update check with proxy download & install\n• New: Configurable custom download folder and floating live progress card\n• New: Long-press to save images, top gradient loading bar, and true fullscreen video\n• Improved: Delayed background eviction and R8 shrinking (APK down to 1.4 MB)",
+                            "• Baru: Pemeriksaan pembaruan sekali ketuk di aplikasi dengan unduh & pasang lewat proxy\n• Baru: Folder unduhan khusus yang dapat diatur dan kartu progres langsung mengambang\n• Baru: Tekan lama untuk menyimpan gambar, bilah progres gradien di atas, dan video layar penuh sejati\n• Peningkatan: Pengeluaran latar belakang tertunda dan penyusutan R8 (APK menyusut hingga 1,4 MB)"),
                     AppUpdateHelper.RELEASES_WEB_URL, "muse-launcher-v1.4.apk", 1450000L,
                     AppUpdateHelper.RELEASES_WEB_URL);
             availableUpdate = sample;
@@ -897,7 +900,7 @@ public class MainActivity extends AppCompatActivity {
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
                         refreshDrawerPluginsEntry();
-                        toast(getString(R.string.pm_toast_installed, installed.manifest.displayName(isChineseUi())));
+                        toast(getString(R.string.pm_toast_installed, installed.manifest.displayName(effectiveLanguage())));
                         if (launchAfter != null && !launchAfter.trim().isEmpty()) {
                             launchPlugin(launchAfter.trim());
                         } else if (cmd.openPlugins) {
@@ -1215,7 +1218,7 @@ public class MainActivity extends AppCompatActivity {
         boolean hasCustomDir = treeUri != null && !treeUri.isEmpty();
         if (gsDownloadPath != null) {
             gsDownloadPath.setText(hasCustomDir
-                    ? MediaDownloadHelper.formatTreeUriDisplay(treeUri)
+                    ? MediaDownloadHelper.formatTreeUriDisplay(treeUri, effectiveLanguage())
                     : getString(R.string.drawer_download_dir_default));
         }
         if (gsBtnResetDir != null) {
@@ -2688,7 +2691,7 @@ public class MainActivity extends AppCompatActivity {
         store.setDownloadTreeUri(next);
         refreshDownloadDirUi();
         toast(getString(R.string.toast_download_dir_set,
-                MediaDownloadHelper.formatTreeUriDisplay(next)));
+                MediaDownloadHelper.formatTreeUriDisplay(next, effectiveLanguage())));
     }
 
     private void resetDownloadDir() {
@@ -2810,7 +2813,7 @@ public class MainActivity extends AppCompatActivity {
         String custom = store.getDownloadTreeUri();
         boolean hasCustom = custom != null && !custom.isEmpty();
         downloadDirPath.setText(hasCustom
-                ? MediaDownloadHelper.formatTreeUriDisplay(custom)
+                ? MediaDownloadHelper.formatTreeUriDisplay(custom, effectiveLanguage())
                 : getString(R.string.drawer_download_dir_default));
         if (btnResetDownloadDir != null) {
             btnResetDownloadDir.setVisibility(hasCustom ? View.VISIBLE : View.GONE);
@@ -5040,18 +5043,28 @@ public class MainActivity extends AppCompatActivity {
     // ---------- 扩展插件宿主（按需下载、独立沙箱、Muse 燃料桥接与原生语音） ----------
 
     private boolean isChineseUi() {
-        String pref = store != null ? store.getLanguage() : LocaleHelper.LANG_SYSTEM;
-        if (LocaleHelper.LANG_ZH.equals(pref)) return true;
-        if (LocaleHelper.LANG_EN.equals(pref)) return false;
-        if (LocaleHelper.LANG_ID.equals(pref)) return false;
-        Locale loc = getResources().getConfiguration().getLocales().get(0);
-        return loc != null && "zh".equalsIgnoreCase(loc.getLanguage());
+        return LocaleHelper.LANG_ZH.equals(effectiveLanguage());
+    }
+
+    /** 当前系统首选语言标签；资源或配置尚未就绪/异常时返回 null，由 LocaleHelper 回退英文。 */
+    private String systemLanguageTagOrNull() {
+        try {
+            if (getResources() == null) return null;
+            Configuration cfg = getResources().getConfiguration();
+            if (cfg == null) return null;
+            android.os.LocaleList locales = cfg.getLocales();
+            if (locales == null || locales.isEmpty()) return null;
+            Locale loc = locales.get(0);
+            return loc != null ? loc.toLanguageTag() : null;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private String effectiveLanguage() {
         return LocaleHelper.resolveEffectiveLanguage(
                 store != null ? store.getLanguage() : LocaleHelper.LANG_SYSTEM,
-                getResources().getConfiguration().getLocales().get(0).toLanguageTag());
+                systemLanguageTagOrNull());
     }
 
     private void refreshDrawerPluginsEntry() {
@@ -5275,7 +5288,7 @@ public class MainActivity extends AppCompatActivity {
             if (pmEmptyHint != null) {
                 pmEmptyHint.setVisibility(installed.isEmpty() ? View.VISIBLE : View.GONE);
             }
-            boolean zh = isChineseUi();
+            String lang = effectiveLanguage();
             Context c = themedContext();
             int colorPrimary = ContextCompat.getColor(c, R.color.text_primary);
             int colorMuted = ContextCompat.getColor(c, R.color.text_muted);
@@ -5296,7 +5309,7 @@ public class MainActivity extends AppCompatActivity {
                 topRow.setGravity(Gravity.CENTER_VERTICAL);
 
                 // Local 16:9 compact thumbnail preview (88x50dp)
-                FrameLayout thumbWrap = createRoundedThumbFrame(dp(88), dp(50), dp(8), p.manifest.id, p.manifest.displayName(zh));
+                FrameLayout thumbWrap = createRoundedThumbFrame(dp(88), dp(50), dp(8), p.manifest.id, p.manifest.displayName(lang));
                 LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(88), dp(50));
                 tlp.rightMargin = dp(10);
                 thumbWrap.setLayoutParams(tlp);
@@ -5311,7 +5324,7 @@ public class MainActivity extends AppCompatActivity {
                 meta.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
                 TextView title = new TextView(this);
-                title.setText(p.manifest.displayName(zh));
+                title.setText(p.manifest.displayName(lang));
                 title.setTextColor(colorPrimary);
                 title.setTextSize(13.5f);
                 title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -5326,7 +5339,7 @@ public class MainActivity extends AppCompatActivity {
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 brp.topMargin = dp(3);
                 badgeRow.setLayoutParams(brp);
-                badgeRow.addView(createPlatformBadgeView(p.manifest.platform, zh, false));
+                badgeRow.addView(createPlatformBadgeView(p.manifest.platform, lang, false));
 
                 TextView verText = new TextView(this);
                 verText.setText("  v" + p.manifest.version);
@@ -5350,7 +5363,7 @@ public class MainActivity extends AppCompatActivity {
                 topRow.addView(meta);
                 card.addView(topRow);
 
-                String desc = p.manifest.displayDescription(zh);
+                String desc = p.manifest.displayDescription(lang);
                 if (desc != null && !desc.isEmpty()) {
                     TextView descView = new TextView(this);
                     descView.setText(desc);
@@ -5491,7 +5504,7 @@ public class MainActivity extends AppCompatActivity {
         fetchCatalogAction.run();
     }
 
-    private TextView createPlatformBadgeView(String platform, boolean zh, boolean overlayStyle) {
+    private TextView createPlatformBadgeView(String platform, String lang, boolean overlayStyle) {
         String norm = PluginManifest.normalizePlatform(platform);
         int bgColor;
         int fgColor;
@@ -5506,7 +5519,7 @@ public class MainActivity extends AppCompatActivity {
             fgColor = overlayStyle ? 0xFFFFFFFF : 0xFF34D399;
         }
         TextView pill = new TextView(this);
-        pill.setText(PluginManifest.formatPlatformLabel(norm, zh));
+        pill.setText(PluginManifest.formatPlatformLabel(norm, lang));
         pill.setTextColor(fgColor);
         pill.setTextSize(10f);
         pill.setTypeface(Typeface.DEFAULT_BOLD);
@@ -5628,7 +5641,7 @@ public class MainActivity extends AppCompatActivity {
             Dialog parentDialog,
             Runnable onInstalled) {
         container.removeAllViews();
-        boolean zh = isChineseUi();
+        String lang = effectiveLanguage();
         Context c = themedContext();
         int colorPrimary = ContextCompat.getColor(c, R.color.text_primary);
         int colorMuted = ContextCompat.getColor(c, R.color.text_muted);
@@ -5649,7 +5662,7 @@ public class MainActivity extends AppCompatActivity {
 
             // 16:9 Rounded Cover Banner with floating platform badge & version pill
             FrameLayout banner = createRoundedThumbFrame(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(152), dp(10), entry.id, entry.displayName(zh));
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(152), dp(10), entry.id, entry.displayName(lang));
             if (!entry.thumbnailUrl.isEmpty()) {
                 loadRemoteThumbInto(banner, entry.thumbnailUrl, entry.id);
             }
@@ -5665,7 +5678,7 @@ public class MainActivity extends AppCompatActivity {
             banner.addView(scrim);
 
             // Top-left floating platform pill (PC / 手机, 仅手机, 仅 PC)
-            TextView platBadge = createPlatformBadgeView(entry.platform, zh, true);
+            TextView platBadge = createPlatformBadgeView(entry.platform, lang, true);
             FrameLayout.LayoutParams pbp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START);
@@ -5707,7 +5720,7 @@ public class MainActivity extends AppCompatActivity {
             meta.setPadding(0, 0, dp(8), 0);
 
             TextView name = new TextView(this);
-            name.setText(entry.displayName(zh));
+            name.setText(entry.displayName(lang));
             name.setTextColor(colorPrimary);
             name.setTextSize(14f);
             name.setTypeface(Typeface.DEFAULT_BOLD);
@@ -5750,7 +5763,7 @@ public class MainActivity extends AppCompatActivity {
             row.addView(btn);
             card.addView(row);
 
-            String desc = entry.displayDescription(zh);
+            String desc = entry.displayDescription(lang);
             if (!desc.isEmpty()) {
                 TextView dv = new TextView(this);
                 dv.setText(desc);
@@ -5783,7 +5796,7 @@ public class MainActivity extends AppCompatActivity {
             Runnable onInstalled) {
         actionBtn.setEnabled(false);
         actionBtn.setText("…");
-        toast(getString(R.string.pm_toast_downloading, entry.displayName(isChineseUi())));
+        toast(getString(R.string.pm_toast_downloading, entry.displayName(effectiveLanguage())));
         final String proxy = currentAccountProxy();
         final File tmpZip = new File(new File(getCacheDir(), "plugins"), entry.id + "-" + entry.version + ".zip");
         downloadExecutor.execute(() -> {
@@ -5793,7 +5806,7 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     refreshDrawerPluginsEntry();
-                    toast(getString(R.string.pm_toast_installed, installed.manifest.displayName(isChineseUi())));
+                    toast(getString(R.string.pm_toast_installed, installed.manifest.displayName(effectiveLanguage())));
                     if (parentDialog.isShowing()) {
                         actionBtn.setText(R.string.pm_btn_installed);
                         actionBtn.setEnabled(false);
@@ -5824,7 +5837,7 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     refreshDrawerPluginsEntry();
-                    toast(getString(R.string.pm_toast_installed, installed.manifest.displayName(isChineseUi())));
+                    toast(getString(R.string.pm_toast_installed, installed.manifest.displayName(effectiveLanguage())));
                     showPluginManagerDialog();
                 });
             } catch (Exception e) {
@@ -5841,13 +5854,13 @@ public class MainActivity extends AppCompatActivity {
 
     private void confirmUninstallPlugin(PluginManager.InstalledPlugin plugin, Runnable onDone) {
         if (plugin == null) return;
-        boolean zh = isChineseUi();
+        String lang = effectiveLanguage();
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(22), dp(12), dp(22), dp(4));
 
         TextView msg = new TextView(this);
-        msg.setText(getString(R.string.pm_uninstall_msg, plugin.manifest.displayName(zh)));
+        msg.setText(getString(R.string.pm_uninstall_msg, plugin.manifest.displayName(lang)));
         msg.setTextSize(13.5f);
         box.addView(msg);
 
@@ -5870,7 +5883,7 @@ public class MainActivity extends AppCompatActivity {
                         closeActivePlugin();
                     }
                     pluginManager.uninstall(plugin.manifest.id, cbDeleteData.isChecked());
-                    toast(getString(R.string.pm_toast_uninstalled, plugin.manifest.displayName(zh)));
+                    toast(getString(R.string.pm_toast_uninstalled, plugin.manifest.displayName(lang)));
                     if (onDone != null) onDone.run();
                 })
                 .show();
@@ -6085,7 +6098,7 @@ public class MainActivity extends AppCompatActivity {
         pluginWebContainer.removeAllViews();
         pluginWebContainer.addView(wv);
         if (pluginHostTitle != null) {
-            pluginHostTitle.setText(plugin.manifest.displayName(isChineseUi()));
+            pluginHostTitle.setText(plugin.manifest.displayName(effectiveLanguage()));
         }
         refreshActivePluginFuelUi();
         pluginOverlay.setVisibility(View.VISIBLE);
@@ -7036,7 +7049,7 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     String name = input.getText() != null ? input.getText().toString().trim() : "";
-                    if (name.isEmpty()) name = defaultName != null && !defaultName.isEmpty() ? defaultName : SharedSpaceStore.DEFAULT_WORKSPACE_NAME_ZH;
+                    if (name.isEmpty()) name = defaultName != null && !defaultName.isEmpty() ? defaultName : SharedSpaceStore.defaultWorkspaceName(effectiveLanguage());
                     dialog.dismiss();
                     callback.onConfirmed(name, chosenIds, nameMap);
                 });
@@ -7080,7 +7093,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void showNewSharedWorkspaceDialog() {
         if (sharedSpace == null) return;
-        showProjectAccountBindDialog(R.string.shared_ws_new_title, SharedSpaceStore.DEFAULT_WORKSPACE_NAME_ZH,
+        showProjectAccountBindDialog(R.string.shared_ws_new_title, SharedSpaceStore.defaultWorkspaceName(effectiveLanguage()),
                 (name, ids, nameMap) -> {
                     try {
                         SharedSpaceStore.WorkspaceInfo created = sharedSpace.createWorkspace(name, ids, nameMap);
@@ -7345,10 +7358,10 @@ public class MainActivity extends AppCompatActivity {
         if (wsId == null) return;
         long curId = store.getCurrentId();
         List<String> picked = selectedSharedItemIds.isEmpty() ? null : new ArrayList<>(selectedSharedItemIds);
-        boolean chinese = LocaleHelper.LANG_ZH.equals(LocaleHelper.resolveEffectiveLanguage(store != null ? store.getLanguage() : LocaleHelper.LANG_SYSTEM, Locale.getDefault().toLanguageTag()));
+        String lang = effectiveLanguage();
         downloadExecutor.execute(() -> {
             try {
-                SharedSpaceStore.FeedPayload payload = sharedSpace.prepareFeedPayload(wsId, curId, picked, chinese);
+                SharedSpaceStore.FeedPayload payload = sharedSpace.prepareFeedPayload(wsId, curId, picked, lang);
                 Uri contentUri = FileProvider.getUriForFile(
                         MainActivity.this, BuildConfig.APPLICATION_ID + ".fileprovider", payload.file);
                 runOnUiThread(() -> {
@@ -7400,7 +7413,7 @@ public class MainActivity extends AppCompatActivity {
                         + " (" + SharedSpaceStore.formatByteSize(it.sizeBytes) + ")";
                 checked[i] = (i == 0);
             }
-            boolean chinese = LocaleHelper.LANG_ZH.equals(LocaleHelper.resolveEffectiveLanguage(store.getLanguage(), Locale.getDefault().toLanguageTag()));
+            String lang = effectiveLanguage();
             new AlertDialog.Builder(this)
                     .setTitle(R.string.shared_pick_items_title)
                     .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
@@ -7415,7 +7428,7 @@ public class MainActivity extends AppCompatActivity {
                         }
                         downloadExecutor.execute(() -> {
                             try {
-                                SharedSpaceStore.FeedPayload payload = sharedSpace.prepareFeedPayload(wsId, curId, chosenIds, chinese);
+                                SharedSpaceStore.FeedPayload payload = sharedSpace.prepareFeedPayload(wsId, curId, chosenIds, lang);
                                 Uri uri = FileProvider.getUriForFile(
                                         MainActivity.this, BuildConfig.APPLICATION_ID + ".fileprovider", payload.file);
                                 runOnUiThread(() -> {
@@ -7479,9 +7492,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean isEffectiveChinese() {
-        return LocaleHelper.LANG_ZH.equals(LocaleHelper.resolveEffectiveLanguage(
-                store != null ? store.getLanguage() : LocaleHelper.LANG_SYSTEM,
-                Locale.getDefault().toLanguageTag()));
+        return LocaleHelper.LANG_ZH.equals(effectiveLanguage());
     }
 
     private void refreshSharedSubTabButtonsUi() {
@@ -7720,7 +7731,7 @@ public class MainActivity extends AppCompatActivity {
             }
         } else if (WorkflowEngine.STATUS_READY.equals(node.status) || WorkflowEngine.STATUS_REWORK.equals(node.status)) {
             try {
-                WorkflowEngine.AccountRecommendation rec = workflowEngine.recommendAccountForNode(wsInfo.id, node.nodeId, false);
+                WorkflowEngine.AccountRecommendation rec = workflowEngine.recommendAccountForNode(wsInfo.id, node.nodeId, false, effectiveLanguage());
                 String recName = resolveAccountDisplayName(rec.accountId, wsInfo);
                 LinearLayout row = new LinearLayout(tc);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -7804,7 +7815,7 @@ public class MainActivity extends AppCompatActivity {
             card.addView(row);
         } else if (WorkflowEngine.STATUS_VERIFYING.equals(node.status)) {
             try {
-                WorkflowEngine.AccountRecommendation recCritic = workflowEngine.recommendAccountForNode(wsInfo.id, node.nodeId, true);
+                WorkflowEngine.AccountRecommendation recCritic = workflowEngine.recommendAccountForNode(wsInfo.id, node.nodeId, true, effectiveLanguage());
                 String criticName = resolveAccountDisplayName(recCritic.accountId, wsInfo);
                 LinearLayout row = new LinearLayout(tc);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -8055,7 +8066,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             WorkflowEngine.WorkflowState state = workflowEngine.getWorkflow(wsId);
             if (state == null) return;
-            String prompt = workflowEngine.buildPlannerPrompt(wsId, isEffectiveChinese());
+            String prompt = workflowEngine.buildPlannerPrompt(wsId, effectiveLanguage());
             switchAndDeliverWorkflowPrompt(state.plannerAccountId, prompt, null,
                     getString(R.string.toast_wf_planner_dispatched));
         } catch (Exception ex) {
@@ -8070,7 +8081,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             WorkflowEngine.WorkflowState state = workflowEngine.getWorkflow(wsId);
             if (state == null) return;
-            String prompt = workflowEngine.buildReplanPrompt(wsId, state.pendingReplanReason, isEffectiveChinese());
+            String prompt = workflowEngine.buildReplanPrompt(wsId, state.pendingReplanReason, effectiveLanguage());
             switchAndDeliverWorkflowPrompt(state.plannerAccountId, prompt, null,
                     getString(R.string.toast_wf_planner_dispatched));
         } catch (Exception ex) {
@@ -8118,10 +8129,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void dispatchWorkflowNode(String wsId, String nodeId, long targetAccountId) {
         if (workflowEngine == null) return;
-        boolean chinese = isEffectiveChinese();
+        String lang = effectiveLanguage();
         downloadExecutor.execute(() -> {
             try {
-                WorkflowEngine.DispatchPackage pkg = workflowEngine.claimAndBuildDispatch(wsId, nodeId, targetAccountId, chinese);
+                WorkflowEngine.DispatchPackage pkg = workflowEngine.claimAndBuildDispatch(wsId, nodeId, targetAccountId, lang);
                 runOnUiThread(() -> {
                     renderSharedSpace(true);
                     Account a = store != null ? store.findById(targetAccountId) : null;
@@ -8139,10 +8150,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void dispatchWorkflowCritic(String wsId, String nodeId, long criticAccountId) {
         if (workflowEngine == null) return;
-        boolean chinese = isEffectiveChinese();
+        String lang = effectiveLanguage();
         downloadExecutor.execute(() -> {
             try {
-                WorkflowEngine.DispatchPackage pkg = workflowEngine.buildCriticDispatch(wsId, nodeId, criticAccountId, chinese);
+                WorkflowEngine.DispatchPackage pkg = workflowEngine.buildCriticDispatch(wsId, nodeId, criticAccountId, lang);
                 runOnUiThread(() -> {
                     renderSharedSpace(true);
                     Account a = store != null ? store.findById(criticAccountId) : null;
@@ -8162,7 +8173,7 @@ public class MainActivity extends AppCompatActivity {
         if (workflowEngine == null) return;
         long workerId = node.assignedAccountId > 0L ? node.assignedAccountId : (store != null ? store.getCurrentId() : 0L);
         String workerName = resolveAccountDisplayName(workerId, wsInfo);
-        boolean chinese = isEffectiveChinese();
+        String lang = effectiveLanguage();
         captureJsonSourceFromPageOrClipboard(raw -> {
             if (raw == null || raw.trim().isEmpty()) {
                 toast(getString(R.string.toast_wf_no_json_found));
@@ -8170,7 +8181,7 @@ public class MainActivity extends AppCompatActivity {
             }
             try {
                 WorkflowEngine.L1SubmitResult res = workflowEngine.submitNodeOutput(
-                        wsInfo.id, node.nodeId, raw, workerId, workerName, null, chinese);
+                        wsInfo.id, node.nodeId, raw, workerId, workerName, null, lang);
                 renderSharedSpace(true);
                 if (!res.passed) {
                     copyTextToClipboard("Muse L1 Fix", res.correctionPrompt);
@@ -8194,7 +8205,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void submitWorkflowCriticVerdict(SharedSpaceStore.WorkspaceInfo wsInfo, WorkflowEngine.WorkflowNode node) {
         if (workflowEngine == null) return;
-        boolean chinese = isEffectiveChinese();
+        String lang = effectiveLanguage();
         captureJsonSourceFromPageOrClipboard(raw -> {
             if (raw == null || raw.trim().isEmpty()) {
                 toast(getString(R.string.toast_wf_no_json_found));
@@ -8202,7 +8213,7 @@ public class MainActivity extends AppCompatActivity {
             }
             try {
                 WorkflowEngine.CriticSubmitResult res = workflowEngine.submitCriticVerdict(
-                        wsInfo.id, node.nodeId, raw, chinese);
+                        wsInfo.id, node.nodeId, raw, lang);
                 renderSharedSpace(true);
                 if ("PASS".equals(res.verdict)) {
                     String unlocked = res.unlockedNodeIds.isEmpty() ? "-" : TextUtils.join(", ", res.unlockedNodeIds);
@@ -8224,7 +8235,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             long acctId = node.assignedAccountId > 0L ? node.assignedAccountId : (store != null ? store.getCurrentId() : 0L);
             WorkflowEngine.CircuitBreakerResult res = workflowEngine.tripCapabilityCircuitBreaker(
-                    wsInfo.id, node.nodeId, acctId, null, WorkflowEngine.DEFAULT_COOLDOWN_MS);
+                    wsInfo.id, node.nodeId, acctId, null, WorkflowEngine.DEFAULT_COOLDOWN_MS, effectiveLanguage());
             renderSharedSpace(true);
             toast(res.message);
         } catch (Exception ex) {
@@ -8630,7 +8641,7 @@ public class MainActivity extends AppCompatActivity {
                 if (p == null) return;
                 if (activeQuotaBalanceConfirmMode) {
                     long curId = store.getCurrentId();
-                    MergedPoolStore.QuotaDecision dec = mergedPools.evaluateQuotaAction(p.id, curId, System.currentTimeMillis());
+                    MergedPoolStore.QuotaDecision dec = mergedPools.evaluateQuotaAction(p.id, curId, System.currentTimeMillis(), effectiveLanguage());
                     showBalanceConsumptionConfirmDialog(p, curId, dec, "", false, null);
                 } else {
                     performMergedPoolHandoff(p.id, true, "quota_detected", false);
@@ -9289,7 +9300,7 @@ public class MainActivity extends AppCompatActivity {
         wv.evaluateJavascript(MergedPoolBridgeHelper.buildInjectMergedHistoryScript(
                 pool.name, pool.threads, wv.getUrl(),
                 buildPoolAccountNameMap(pool), memberSet, buildPoolMemberLoggedMap(pool),
-                isEffectiveChinese()), null);
+                effectiveLanguage()), null);
     }
 
     private void syncCurrentWebViewPoolHistory() {
@@ -9337,7 +9348,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void syncQuotaGuardForWebView(WebView wv, MergedPoolStore.MergedAccountPool pool, long accountId) {
         if (wv == null || pool == null || mergedPools == null) return;
-        MergedPoolStore.QuotaDecision dec = mergedPools.evaluateQuotaAction(pool.id, accountId, System.currentTimeMillis());
+        MergedPoolStore.QuotaDecision dec = mergedPools.evaluateQuotaAction(pool.id, accountId, System.currentTimeMillis(), effectiveLanguage());
         String mode = "allow";
         if (MergedPoolStore.QUOTA_ACTION_SILENT_SWITCH_WEEKLY.equals(dec.action)) {
             mode = pool.autoHandoffOnQuota ? "switch_weekly" : "allow";
@@ -9407,7 +9418,7 @@ public class MainActivity extends AppCompatActivity {
             wv.evaluateJavascript(MergedPoolBridgeHelper.buildStopScript(), null);
             return;
         }
-        wv.evaluateJavascript(MergedPoolBridgeHelper.buildStartBridgeScript(pool.id, pool.name, accountId), null);
+        wv.evaluateJavascript(MergedPoolBridgeHelper.buildStartBridgeScript(pool.id, pool.name, accountId, effectiveLanguage()), null);
         syncQuotaGuardForWebView(wv, pool, accountId);
         if (!pool.threads.isEmpty()) {
             injectPoolHistoryIntoWebView(wv, pool);
@@ -9418,7 +9429,7 @@ public class MainActivity extends AppCompatActivity {
         if (mergedPools == null || url == null || !MuseUrlHelper.isMusePage(url)) return;
         MergedPoolStore.MergedAccountPool pool = mergedPools.findPoolForAccount(accountId);
         if (pool == null) return;
-        mergedPools.upsertThread(pool.id, accountId, resolveAccountName(accountId), url, null, 0L, null, null, System.currentTimeMillis());
+        mergedPools.upsertThread(pool.id, accountId, resolveAccountName(accountId), url, null, 0L, null, null, System.currentTimeMillis(), effectiveLanguage());
     }
 
     private void onWebViewPoolPageFinished(WebView view, long accountId, String url) {
@@ -9426,7 +9437,7 @@ public class MainActivity extends AppCompatActivity {
         MergedPoolStore.MergedAccountPool pool = mergedPools.findPoolForAccount(accountId);
         if (pool == null) return;
         syncWebViewPoolBridge(view, accountId);
-        mergedPools.upsertThread(pool.id, accountId, resolveAccountName(accountId), url, null, 0L, null, null, System.currentTimeMillis());
+        mergedPools.upsertThread(pool.id, accountId, resolveAccountName(accountId), url, null, 0L, null, null, System.currentTimeMillis(), effectiveLanguage());
         if (url != null && url.contains("/thread/")) {
             PendingPoolStitch pending = pendingPoolStitches.get(accountId);
             if (pending != null) {
@@ -9455,7 +9466,7 @@ public class MainActivity extends AppCompatActivity {
         if ("NEW_CHAT_REQUEST".equals(ev.type)) {
             startMergedPoolNewChat(pool.id);
         } else if ("THREAD_TITLE".equals(ev.type) && !ev.url.isEmpty() && !ev.title.isEmpty()) {
-            mergedPools.upsertThread(pool.id, accountId, resolveAccountName(accountId), ev.url, ev.title, 0L, null, null, System.currentTimeMillis());
+            mergedPools.upsertThread(pool.id, accountId, resolveAccountName(accountId), ev.url, ev.title, 0L, null, null, System.currentTimeMillis(), effectiveLanguage());
             if (currentWebView != null) {
                 MergedPoolStore.MergedAccountPool fresh = mergedPools.getPool(pool.id);
                 if (fresh != null) injectPoolHistoryIntoWebView(currentWebView, fresh);
@@ -9491,7 +9502,7 @@ public class MainActivity extends AppCompatActivity {
                 if (ev.weeklyPercentUsed >= 85) {
                     probeOtherWarmMembersQuota(fresh, accountId);
                 }
-                MergedPoolStore.QuotaDecision dec = mergedPools.evaluateQuotaAction(fresh.id, accountId, now);
+                MergedPoolStore.QuotaDecision dec = mergedPools.evaluateQuotaAction(fresh.id, accountId, now, effectiveLanguage());
                 if (MergedPoolStore.QUOTA_ACTION_SILENT_SWITCH_WEEKLY.equals(dec.action)
                         && fresh.autoHandoffOnQuota && !poolHandoffBusy
                         && dec.recommendedAccountId > 0L && dec.recommendedAccountId != accountId) {
@@ -9540,7 +9551,7 @@ public class MainActivity extends AppCompatActivity {
             syncQuotaGuardForWebView(currentWebView, fresh, accountId);
         }
         probeOtherWarmMembersQuota(fresh, accountId);
-        MergedPoolStore.QuotaDecision dec = mergedPools.evaluateQuotaAction(fresh.id, accountId, now);
+        MergedPoolStore.QuotaDecision dec = mergedPools.evaluateQuotaAction(fresh.id, accountId, now, effectiveLanguage());
 
         if ((MergedPoolStore.QUOTA_ACTION_SILENT_SWITCH_WEEKLY.equals(dec.action)
                 || MergedPoolStore.QUOTA_ACTION_SILENT_SWITCH_BALANCE.equals(dec.action))
@@ -9697,13 +9708,13 @@ public class MainActivity extends AppCompatActivity {
                 && MergedPoolStore.areAllWeeklyQuotasExhausted(prePool, now)
                 && MergedPoolStore.countBalanceAvailableMembers(prePool, now) > 0
                 && !MergedPoolStore.isBalanceApproved(prePool, now)) {
-            MergedPoolStore.QuotaDecision dec = mergedPools.evaluateQuotaAction(poolId, store.getCurrentId(), now);
+            MergedPoolStore.QuotaDecision dec = mergedPools.evaluateQuotaAction(poolId, store.getCurrentId(), now, effectiveLanguage());
             showBalanceConsumptionConfirmDialog(prePool, store.getCurrentId(), dec, "", false,
                     () -> startMergedPoolNewChat(poolId));
             return;
         }
         try {
-            MergedPoolStore.PoolRouteResult route = mergedPools.pickAccountForNewChat(poolId, null, now);
+            MergedPoolStore.PoolRouteResult route = mergedPools.pickAccountForNewChat(poolId, null, now, effectiveLanguage());
             activeQuotaPoolId = null;
             activeQuotaBalanceConfirmMode = false;
             if (mergedQuotaBanner != null) mergedQuotaBanner.setVisibility(View.GONE);
@@ -9843,7 +9854,7 @@ public class MainActivity extends AppCompatActivity {
         PoolHandoffWaiter finishHandoff = ev -> {
             if (!finished.compareAndSet(false, true)) return;
             activeMediaStreams.remove(streamToken);
-            boolean chinese = isEffectiveChinese();
+            String lang = effectiveLanguage();
             downloadExecutor.execute(() -> {
                 try {
                     List<MergedPoolStore.HandoffTurn> turns = ev != null ? ev.turns : new ArrayList<>();
@@ -9859,10 +9870,10 @@ public class MainActivity extends AppCompatActivity {
                             streamedFiles, media, previews,
                             ev != null && ev.videoUsedKeyframesOnly,
                             effectiveDraft,
-                            chinese);
+                            lang);
                     MergedPoolStore.PoolRouteResult route = mergedPools.triggerQuotaHandoff(
                             pool.id, fromId, markFromCooldown, reason,
-                            MergedPoolStore.DEFAULT_COOLDOWN_MS, System.currentTimeMillis());
+                            MergedPoolStore.DEFAULT_COOLDOWN_MS, System.currentTimeMillis(), lang);
 
                     List<File> attachFiles = new ArrayList<>(pkg.mediaFiles);
                     if (!turns.isEmpty() && pkg.transcriptFile != null
@@ -10074,7 +10085,7 @@ public class MainActivity extends AppCompatActivity {
                 try {
                     List<Long> nextIds = new ArrayList<>(pool.memberAccountIds);
                     nextIds.add(existingAcct.id);
-                    mergedPools.updatePoolMembers(pool.id, pool.name, nextIds, buildPoolAccountNameMap(pool), System.currentTimeMillis());
+                    mergedPools.updatePoolMembers(pool.id, pool.name, nextIds, buildPoolAccountNameMap(pool), System.currentTimeMillis(), effectiveLanguage());
                     renderAccounts();
                     refreshMergedPoolBar();
                     syncCurrentWebViewPoolHistory();
@@ -10130,7 +10141,7 @@ public class MainActivity extends AppCompatActivity {
 
         Set<Long> memberSet = new HashSet<>(pool.memberAccountIds);
         Map<Long, Boolean> loggedMap = buildPoolMemberLoggedMap(pool);
-        boolean zh = isEffectiveChinese();
+        String lang = effectiveLanguage();
         int unavailCount = 0;
         String[] labels = new String[display.size()];
         String[] reasons = new String[display.size()];
@@ -10144,7 +10155,7 @@ public class MainActivity extends AppCompatActivity {
             reasons[i] = reason;
             if (!reason.isEmpty()) {
                 unavailCount++;
-                String tag = MergedPoolBridgeHelper.unavailableBadgeLabel(reason, zh);
+                String tag = MergedPoolBridgeHelper.unavailableBadgeLabel(reason, lang);
                 labels[i] = "[" + tag + "] " + th.title + "\n(" + name + ")";
             } else {
                 labels[i] = th.title + "\n(" + name + ")";
@@ -10276,7 +10287,7 @@ public class MainActivity extends AppCompatActivity {
         showPoolMembersDialog(R.string.pool_dialog_create_title, getString(R.string.pool_name_default),
                 eligible, null, 2, (name, ids) -> {
                     try {
-                        MergedPoolStore.MergedAccountPool created = mergedPools.createPool(name, ids);
+                        MergedPoolStore.MergedAccountPool created = mergedPools.createPool(name, ids, System.currentTimeMillis(), effectiveLanguage());
                         renderAccounts();
                         refreshMergedPoolBar();
                         toast(getString(R.string.toast_pool_created_fmt, created.name));
@@ -10304,7 +10315,7 @@ public class MainActivity extends AppCompatActivity {
                 try {
                     Map<Long, String> snaps = buildPoolAccountNameMap(pool);
                     MergedPoolStore.PoolUpdateResult res = mergedPools.updatePoolMembers(
-                            pool.id, name, ids, snaps, System.currentTimeMillis());
+                            pool.id, name, ids, snaps, System.currentTimeMillis(), effectiveLanguage());
                     for (Long remId : res.removedAccountIds) {
                         WebView wv = webViews.snapshot().get(remId);
                         if (wv != null) wv.evaluateJavascript(MergedPoolBridgeHelper.buildStopScript(), null);

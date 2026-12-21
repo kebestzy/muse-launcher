@@ -248,6 +248,10 @@ public final class WorkflowEngine {
     }
 
     public String buildPlannerPrompt(String workspaceId, boolean chinese) throws IOException {
+        return buildPlannerPrompt(workspaceId, chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public String buildPlannerPrompt(String workspaceId, String lang) throws IOException {
         WorkflowState state = getWorkflow(workspaceId);
         if (state == null) throw new IOException("Workflow not initialized");
         SharedSpaceStore.WorkspaceInfo wsInfo = sharedSpace.getWorkspaceInfo(workspaceId);
@@ -262,7 +266,7 @@ public final class WorkflowEngine {
             poolDesc.append("- ").append(name).append(" (id=").append(id).append("): [").append(caps).append("]\n");
         }
         String capsEnum = join(Arrays.asList(KNOWN_CAPABILITIES), ", ");
-        if (chinese) {
+        if (LocaleHelper.isChinese(lang)) {
             return "[多账号联合工作流 · Planner 编译阶段]\n"
                     + "项目名称：" + wsInfo.name + "\n"
                     + "业务总目标：" + state.goal + "\n\n"
@@ -286,6 +290,31 @@ public final class WorkflowEngine {
                     + "}\n"
                     + "```\n"
                     + "约束：1) required_caps 仅限：" + capsEnum + "；2) deps 严禁循环依赖；3) 需交付文件/图片设 min_artifacts>0；4) 关键里程碑设 critic_required=true。";
+        }
+        if (LocaleHelper.isIndonesian(lang)) {
+            return "[Alur Kerja Multi-Akun · Tahap Kompilasi Planner]\n"
+                    + "Nama proyek: " + wsInfo.name + "\n"
+                    + "Tujuan utama: " + state.goal + "\n\n"
+                    + "Akun peserta & kolam kemampuan yang tersedia:\n" + poolDesc + "\n"
+                    + "Pecah tujuan utama di atas menjadi graf asiklik terarah (DAG, disarankan 2–8 node, maksimal " + MAX_NODES_PER_DAG + " node), lalu keluarkan hanya satu blok kode JSON:\n"
+                    + "```json\n"
+                    + "{\n"
+                    + "  \"nodes\": [\n"
+                    + "    {\n"
+                    + "      \"node_id\": \"N-01\",\n"
+                    + "      \"title\": \"Judul singkat node\",\n"
+                    + "      \"deps\": [],\n"
+                    + "      \"required_caps\": [\"research\", \"browser\"],\n"
+                    + "      \"instructions\": \"Instruksi tugas yang jelas dan persyaratan hasil untuk akun pelaksana\",\n"
+                    + "      \"required_fields\": [\"summary\", \"key_findings\"],\n"
+                    + "      \"acceptance_criteria\": [\"Cantumkan minimal 3 poin yang dapat diverifikasi\"],\n"
+                    + "      \"min_artifacts\": 0,\n"
+                    + "      \"critic_required\": false\n"
+                    + "    }\n"
+                    + "  ]\n"
+                    + "}\n"
+                    + "```\n"
+                    + "Batasan: 1) required_caps hanya boleh: " + capsEnum + "; 2) deps tidak boleh saling bergantung secara siklik; 3) node yang menghasilkan berkas/gambar wajib min_artifacts>0; 4) tonggak penting wajib critic_required=true.";
         }
         return "[Multi-Account Workflow · Planner Compilation]\n"
                 + "Project: " + wsInfo.name + "\n"
@@ -349,6 +378,10 @@ public final class WorkflowEngine {
     }
 
     public String buildReplanPrompt(String workspaceId, String reason, boolean chinese) throws IOException {
+        return buildReplanPrompt(workspaceId, reason, chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public String buildReplanPrompt(String workspaceId, String reason, String lang) throws IOException {
         WorkflowState state = getWorkflow(workspaceId);
         if (state == null) throw new IOException("Workflow not found");
         StringBuilder committed = new StringBuilder();
@@ -364,7 +397,7 @@ public final class WorkflowEngine {
             }
         }
         String why = (reason != null && !reason.trim().isEmpty()) ? reason : state.pendingReplanReason;
-        if (chinese) {
+        if (LocaleHelper.isChinese(lang)) {
             return "[多账号联合工作流 · Sub-DAG 局部热修补]\n"
                     + "业务总目标：" + state.goal + "\n"
                     + "重规划原因：" + why + "\n\n"
@@ -372,6 +405,15 @@ public final class WorkflowEngine {
                     + (committed.length() == 0 ? "- (无)\n" : committed)
                     + "\n原未完成/受阻子图：\n" + unfinished
                     + "\n请仅针对剩余工作输出修补后的 JSON（标准 {\"nodes\":[...]} 格式）。";
+        }
+        if (LocaleHelper.isIndonesian(lang)) {
+            return "[Alur Kerja Multi-Akun · Tambal Sulam Sub-DAG]\n"
+                    + "Tujuan utama: " + state.goal + "\n"
+                    + "Alasan perencanaan ulang: " + why + "\n\n"
+                    + "Node yang sudah final (COMMITTED, pakai kembali node_id-nya sebagai deps hulu):\n"
+                    + (committed.length() == 0 ? "- (tidak ada)\n" : committed)
+                    + "\nSub-DAG yang belum selesai/terhambat:\n" + unfinished
+                    + "\nKeluarkan hanya JSON sub-DAG hasil perbaikan untuk sisa pekerjaan (format standar {\"nodes\":[...]}).";
         }
         return "[Multi-Account Workflow · Sub-DAG Hot-Patch]\n"
                 + "Goal: " + state.goal + "\nReason: " + why + "\n\n"
@@ -381,6 +423,11 @@ public final class WorkflowEngine {
     }
 
     public AccountRecommendation recommendAccountForNode(String workspaceId, String nodeId, boolean forCritic) throws IOException {
+        return recommendAccountForNode(workspaceId, nodeId, forCritic, LocaleHelper.LANG_EN);
+    }
+
+    public AccountRecommendation recommendAccountForNode(String workspaceId, String nodeId, boolean forCritic,
+                                                         String lang) throws IOException {
         synchronized (gate) {
             WorkflowState state = requireStateNoLock(workspaceId);
             SharedSpaceStore.WorkspaceInfo wsInfo = sharedSpace.getWorkspaceInfo(workspaceId);
@@ -389,7 +436,10 @@ public final class WorkflowEngine {
             long now = System.currentTimeMillis();
 
             List<Long> bound = wsInfo.boundAccountIds;
-            if (bound.isEmpty()) return new AccountRecommendation(0L, false, "No bound accounts");
+            if (bound.isEmpty()) {
+                return new AccountRecommendation(0L, false,
+                        LocaleHelper.pick(lang, "未绑定账号", "No bound accounts", "Tidak ada akun terikat"));
+            }
 
             List<Long> candidates = new ArrayList<>();
             for (Long id : bound) {
@@ -415,15 +465,28 @@ public final class WorkflowEngine {
                     .thenComparingLong(id -> id));
 
             long chosen = pool.get(0);
-            String reason = forCritic
-                    ? (chosen != node.assignedAccountId ? "异号盲审推荐" : "单账号项目复核")
-                    : (satisfied ? "能力匹配且负载最低" : "所有绑定号对应能力冷却中，回退最低负载号");
+            String reason;
+            if (forCritic) {
+                reason = chosen != node.assignedAccountId
+                        ? LocaleHelper.pick(lang, "异号盲审推荐", "Different-account blind review recommended", "Rekomendasi tinjauan buta lintas akun")
+                        : LocaleHelper.pick(lang, "单账号项目复核", "Single-account project review", "Tinjauan proyek satu akun");
+            } else {
+                reason = satisfied
+                        ? LocaleHelper.pick(lang, "能力匹配且负载最低", "Capability match with lowest load", "Kemampuan cocok dan beban terendah")
+                        : LocaleHelper.pick(lang, "所有绑定号对应能力冷却中，回退最低负载号", "All bound accounts are on cooldown for required capabilities; falling back to lowest load", "Semua akun terikat sedang cooldown untuk kemampuan yang dibutuhkan; beralih ke beban terendah");
+            }
             return new AccountRecommendation(chosen, satisfied, reason);
         }
     }
 
     public DispatchPackage claimAndBuildDispatch(String workspaceId, String nodeId,
                                                  long targetAccountId, boolean chinese) throws IOException {
+        return claimAndBuildDispatch(workspaceId, nodeId, targetAccountId,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public DispatchPackage claimAndBuildDispatch(String workspaceId, String nodeId,
+                                                 long targetAccountId, String lang) throws IOException {
         sharedSpace.ensureAccountBound(workspaceId, targetAccountId);
         synchronized (gate) {
             WorkflowState state = requireStateNoLock(workspaceId);
@@ -457,11 +520,11 @@ public final class WorkflowEngine {
             SharedSpaceStore.FeedPayload attachment = null;
             if (!upstreamArtifacts.isEmpty()) {
                 try {
-                    attachment = sharedSpace.prepareFeedPayload(workspaceId, targetAccountId, upstreamArtifacts, chinese);
+                    attachment = sharedSpace.prepareFeedPayload(workspaceId, targetAccountId, upstreamArtifacts, lang);
                 } catch (IOException ignored) {
                 }
             }
-            String prompt = buildExecutionEnvelopePrompt(state, node, upstreamBrief.toString(), attachment, chinese);
+            String prompt = buildExecutionEnvelopePrompt(state, node, upstreamBrief.toString(), attachment, lang);
             return new DispatchPackage(workspaceId, node.nodeId, targetAccountId, false, prompt, attachment);
         }
     }
@@ -469,6 +532,13 @@ public final class WorkflowEngine {
     public L1SubmitResult submitNodeOutput(String workspaceId, String nodeId, String rawJsonOrText,
                                            long submittingAccountId, String submittingAccountName,
                                            Collection<String> explicitArtifactIds, boolean chinese) throws IOException {
+        return submitNodeOutput(workspaceId, nodeId, rawJsonOrText, submittingAccountId, submittingAccountName,
+                explicitArtifactIds, chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public L1SubmitResult submitNodeOutput(String workspaceId, String nodeId, String rawJsonOrText,
+                                           long submittingAccountId, String submittingAccountName,
+                                           Collection<String> explicitArtifactIds, String lang) throws IOException {
         sharedSpace.ensureAccountBound(workspaceId, submittingAccountId);
         synchronized (gate) {
             WorkflowState state = requireStateNoLock(workspaceId);
@@ -482,12 +552,12 @@ public final class WorkflowEngine {
             String extracted = extractJsonObject(rawJsonOrText);
             JSONObject obj = null;
             if (extracted == null) {
-                errors.add(chinese ? "未检测到合法 JSON 输出块" : "No valid JSON object found");
+                errors.add(LocaleHelper.pick(lang, "未检测到合法 JSON 输出块", "No valid JSON object found", "Blok keluaran JSON yang valid tidak ditemukan"));
             } else {
                 try {
                     obj = new JSONObject(extracted);
                 } catch (JSONException ex) {
-                    errors.add((chinese ? "JSON 语法错误: " : "JSON error: ") + ex.getMessage());
+                    errors.add(LocaleHelper.pick(lang, "JSON 语法错误", "JSON error", "Kesalahan sintaks JSON") + ": " + ex.getMessage());
                 }
             }
 
@@ -496,9 +566,10 @@ public final class WorkflowEngine {
                     if (reqField == null || reqField.trim().isEmpty()) continue;
                     Object val = getPropCaseInsensitive(obj, reqField);
                     if (isEmptyJsonValue(val)) {
-                        errors.add(chinese
-                                ? "缺少必填字段或内容为空：`" + reqField + "`"
-                                : "Missing or empty required field: `" + reqField + "`");
+                        errors.add(LocaleHelper.pick(lang,
+                                "缺少必填字段或内容为空：`" + reqField + "`",
+                                "Missing or empty required field: `" + reqField + "`",
+                                "Field wajib hilang atau kosong: `" + reqField + "`"));
                     }
                 }
             }
@@ -523,9 +594,10 @@ public final class WorkflowEngine {
                 if (f != null && f.isFile() && f.length() > 0L) validArtifacts.add(aid);
             }
             if (validArtifacts.size() < node.minArtifacts) {
-                errors.add(chinese
-                        ? "产物文件数不足：需要至少 " + node.minArtifacts + " 个有效文件，当前已收录 " + validArtifacts.size() + " 个"
-                        : "Insufficient artifacts: need >= " + node.minArtifacts + ", found " + validArtifacts.size());
+                errors.add(LocaleHelper.pick(lang,
+                        "产物文件数不足：需要至少 " + node.minArtifacts + " 个有效文件，当前已收录 " + validArtifacts.size() + " 个",
+                        "Insufficient artifacts: need >= " + node.minArtifacts + ", found " + validArtifacts.size(),
+                        "Artefak tidak cukup: perlu minimal " + node.minArtifacts + " berkas valid, saat ini terkumpul " + validArtifacts.size()));
             }
 
             long now = System.currentTimeMillis();
@@ -539,7 +611,7 @@ public final class WorkflowEngine {
                 state.updatedAtMs = now;
                 saveStateNoLock(workspaceId, state);
                 return new L1SubmitResult(false, node.status, errors,
-                        buildL1CorrectionPrompt(node, errors, chinese), Collections.emptyList());
+                        buildL1CorrectionPrompt(node, errors, lang), Collections.emptyList());
             }
 
             String prettyJson;
@@ -575,6 +647,12 @@ public final class WorkflowEngine {
 
     public DispatchPackage buildCriticDispatch(String workspaceId, String nodeId,
                                                long criticAccountId, boolean chinese) throws IOException {
+        return buildCriticDispatch(workspaceId, nodeId, criticAccountId,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public DispatchPackage buildCriticDispatch(String workspaceId, String nodeId,
+                                               long criticAccountId, String lang) throws IOException {
         sharedSpace.ensureAccountBound(workspaceId, criticAccountId);
         synchronized (gate) {
             WorkflowState state = requireStateNoLock(workspaceId);
@@ -589,13 +667,16 @@ public final class WorkflowEngine {
             SharedSpaceStore.FeedPayload attachment = null;
             if (!node.artifactItemIds.isEmpty()) {
                 try {
-                    attachment = sharedSpace.prepareFeedPayload(workspaceId, criticAccountId, node.artifactItemIds, chinese);
+                    attachment = sharedSpace.prepareFeedPayload(workspaceId, criticAccountId, node.artifactItemIds, lang);
                 } catch (IOException ignored) {
                 }
             }
             StringBuilder criteria = new StringBuilder();
             if (node.acceptanceCriteria.isEmpty()) {
-                criteria.append(chinese ? "1. 产出与节点指令一致且可直接交付" : "1. Output matches instructions and is deliverable");
+                criteria.append(LocaleHelper.pick(lang,
+                        "1. 产出与节点指令一致且可直接交付",
+                        "1. Output matches instructions and is deliverable",
+                        "1. Hasil sesuai instruksi node dan siap diserahkan"));
             } else {
                 for (int i = 0; i < node.acceptanceCriteria.size(); i++) {
                     if (i > 0) criteria.append('\n');
@@ -603,7 +684,7 @@ public final class WorkflowEngine {
                 }
             }
             String prompt;
-            if (chinese) {
+            if (LocaleHelper.isChinese(lang)) {
                 prompt = "[多账号联合工作流 · L3 异号盲审 Critic]\n"
                         + "项目总目标：" + state.goal + "\n"
                         + "待审节点：" + node.nodeId + " · " + node.title + "\n\n"
@@ -611,6 +692,14 @@ public final class WorkflowEngine {
                         + "生产者提交的结构化结果（已剥离其推理过程）：\n```json\n" + node.outputJson + "\n```\n"
                         + (attachment != null ? "（已附上全部产物附件 `" + attachment.displayFileName + "`。）\n" : "")
                         + "请输出唯一一个标准 JSON 裁决块：\n```json\n{\"verdict\":\"PASS | REWORK | REPLAN\",\"issues\":[],\"suggestions\":\"\"}\n```";
+            } else if (LocaleHelper.isIndonesian(lang)) {
+                prompt = "[Alur Kerja Multi-Akun · Critic Tinjauan Buta Lintas Akun L3]\n"
+                        + "Tujuan utama proyek: " + state.goal + "\n"
+                        + "Node yang ditinjau: " + node.nodeId + " · " + node.title + "\n\n"
+                        + "Kriteria penerimaan:\n" + criteria + "\n\n"
+                        + "Hasil terstruktur dari produsen (proses penalarannya sudah dihapus):\n```json\n" + node.outputJson + "\n```\n"
+                        + (attachment != null ? "(Semua lampiran artefak `" + attachment.displayFileName + "` telah disertakan.)\n" : "")
+                        + "Keluarkan tepat satu blok JSON putusan:\n```json\n{\"verdict\":\"PASS | REWORK | REPLAN\",\"issues\":[],\"suggestions\":\"\"}\n```";
             } else {
                 prompt = "[Multi-Account Workflow · L3 Blind Critic]\n"
                         + "Goal: " + state.goal + "\nNode: " + node.nodeId + " · " + node.title + "\n\n"
@@ -623,6 +712,12 @@ public final class WorkflowEngine {
 
     public CriticSubmitResult submitCriticVerdict(String workspaceId, String nodeId,
                                                   String rawJsonOrText, boolean chinese) throws IOException {
+        return submitCriticVerdict(workspaceId, nodeId, rawJsonOrText,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    public CriticSubmitResult submitCriticVerdict(String workspaceId, String nodeId,
+                                                  String rawJsonOrText, String lang) throws IOException {
         synchronized (gate) {
             WorkflowState state = requireStateNoLock(workspaceId);
             WorkflowNode node = requireNodeNoLock(state, nodeId);
@@ -663,7 +758,7 @@ public final class WorkflowEngine {
                     state.pendingReplanReason = node.nodeId + ": " + reason;
                     state.updatedAtMs = now;
                     saveStateNoLock(workspaceId, state);
-                    replanPrompt = buildReplanPrompt(workspaceId, state.pendingReplanReason, chinese);
+                    replanPrompt = buildReplanPrompt(workspaceId, state.pendingReplanReason, lang);
                     return new CriticSubmitResult(verdict, node.status, issues, unlocked, replanPrompt);
                 }
                 state.updatedAtMs = now;
@@ -678,6 +773,12 @@ public final class WorkflowEngine {
     public CircuitBreakerResult tripCapabilityCircuitBreaker(String workspaceId, String nodeId,
                                                              long accountId, String capability,
                                                              long cooldownMs) throws IOException {
+        return tripCapabilityCircuitBreaker(workspaceId, nodeId, accountId, capability, cooldownMs, LocaleHelper.LANG_EN);
+    }
+
+    public CircuitBreakerResult tripCapabilityCircuitBreaker(String workspaceId, String nodeId,
+                                                             long accountId, String capability,
+                                                             long cooldownMs, String lang) throws IOException {
         sharedSpace.ensureAccountBound(workspaceId, accountId);
         synchronized (gate) {
             WorkflowState state = requireStateNoLock(workspaceId);
@@ -698,7 +799,10 @@ public final class WorkflowEngine {
 
             if (tripped.size() >= 2) {
                 node.status = STATUS_REWORK;
-                node.reworkFeedback = "毒丸保护：已有 " + tripped.size() + " 个账号在能力 [" + cap + "] 上连续失败，已停止级联熔断，请调整任务或触发重规划";
+                node.reworkFeedback = LocaleHelper.pick(lang,
+                        "毒丸保护：已有 " + tripped.size() + " 个账号在能力 [" + cap + "] 上连续失败，已停止级联熔断，请调整任务或触发重规划",
+                        "Poison-pill guard: " + tripped.size() + " accounts repeatedly failed on capability [" + cap + "]; cascade stopped. Adjust the task or trigger replanning",
+                        "Perlindungan poison-pill: " + tripped.size() + " akun gagal berulang pada kemampuan [" + cap + "]; rangkaian dihentikan. Sesuaikan tugas atau picu perencanaan ulang");
                 state.pendingReplanReason = node.nodeId + ": " + node.reworkFeedback;
                 state.updatedAtMs = now;
                 saveStateNoLock(workspaceId, state);
@@ -717,8 +821,11 @@ public final class WorkflowEngine {
             state.updatedAtMs = now;
             saveStateNoLock(workspaceId, state);
 
-            AccountRecommendation next = recommendAccountForNode(workspaceId, nodeId, false);
-            String msg = "已将账号 #" + accountId + " 的 [" + cap + "] 能力熔断冷却，节点 " + nodeId + " 已退回就绪队列";
+            AccountRecommendation next = recommendAccountForNode(workspaceId, nodeId, false, lang);
+            String msg = LocaleHelper.pick(lang,
+                    "已将账号 #" + accountId + " 的 [" + cap + "] 能力熔断冷却，节点 " + nodeId + " 已退回就绪队列",
+                    "Circuit-broke and cooled down capability [" + cap + "] for account #" + accountId + "; node " + nodeId + " returned to the ready queue",
+                    "Kemampuan [" + cap + "] untuk akun #" + accountId + " diputus dan didinginkan; node " + nodeId + " dikembalikan ke antrean siap");
             return new CircuitBreakerResult(false, node.status, msg, next.accountId);
         }
     }
@@ -1079,6 +1186,13 @@ public final class WorkflowEngine {
     private static String buildExecutionEnvelopePrompt(WorkflowState state, WorkflowNode node,
                                                        String upstreamBrief, SharedSpaceStore.FeedPayload attachment,
                                                        boolean chinese) {
+        return buildExecutionEnvelopePrompt(state, node, upstreamBrief, attachment,
+                chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    private static String buildExecutionEnvelopePrompt(WorkflowState state, WorkflowNode node,
+                                                       String upstreamBrief, SharedSpaceStore.FeedPayload attachment,
+                                                       String lang) {
         StringBuilder fields = new StringBuilder();
         if (node.requiredFields.isEmpty()) {
             fields.append("\"summary\": \"...\"");
@@ -1091,7 +1205,7 @@ public final class WorkflowEngine {
         StringBuilder sb = new StringBuilder();
         sb.append("[BB_TASK] node_id=").append(node.nodeId).append("; attempt=").append(node.attempt)
                 .append("; graph_v=").append(state.graphVersion).append('\n');
-        if (chinese) {
+        if (LocaleHelper.isChinese(lang)) {
             sb.append("项目总目标：").append(state.goal).append('\n');
             sb.append("当前节点：").append(node.nodeId).append(" · ").append(node.title).append('\n');
             sb.append("任务指令：").append(node.instructions).append('\n');
@@ -1108,6 +1222,27 @@ public final class WorkflowEngine {
             }
             sb.append("\n完成后请在末尾输出唯一一个标准 JSON 交付块：\n```json\n{\n  \"node_id\": \"")
                     .append(node.nodeId).append("\",\n  ").append(fields).append("\n}\n```");
+        } else if (LocaleHelper.isIndonesian(lang)) {
+            sb.append("Tujuan utama proyek: ").append(state.goal).append('\n');
+            sb.append("Node saat ini: ").append(node.nodeId).append(" · ").append(node.title).append('\n');
+            sb.append("Instruksi tugas: ").append(node.instructions).append('\n');
+            if (!upstreamBrief.isEmpty()) sb.append("\nRingkasan hasil hulu yang sudah final:\n").append(upstreamBrief);
+            if (attachment != null) {
+                sb.append("Lampiran artefak hulu `").append(attachment.displayFileName).append('`')
+                        .append(attachment.bundleZip
+                                ? " (harap ekstrak dan baca manifest.json / README_HANDOFF.txt terlebih dahulu).\n"
+                                : ".\n");
+            }
+            if (!node.reworkFeedback.isEmpty()) {
+                sb.append("\n⚠ Catatan penolakan putaran sebelumnya (wajib diperbaiki satu per satu):")
+                        .append(node.reworkFeedback).append('\n');
+            }
+            if (node.minArtifacts > 0) {
+                sb.append("Persyaratan artefak: hasilkan minimal ").append(node.minArtifacts)
+                        .append(" berkas yang dapat diunduh.\n");
+            }
+            sb.append("\nSetelah selesai, keluarkan tepat satu blok JSON penyerahan di bagian akhir:\n```json\n{\n  \"node_id\": \"")
+                    .append(node.nodeId).append("\",\n  ").append(fields).append("\n}\n```");
         } else {
             sb.append("Goal: ").append(state.goal).append('\n');
             sb.append("Node: ").append(node.nodeId).append(" · ").append(node.title).append('\n');
@@ -1122,13 +1257,21 @@ public final class WorkflowEngine {
     }
 
     private static String buildL1CorrectionPrompt(WorkflowNode node, List<String> errors, boolean chinese) {
+        return buildL1CorrectionPrompt(node, errors, chinese ? LocaleHelper.LANG_ZH : LocaleHelper.LANG_EN);
+    }
+
+    private static String buildL1CorrectionPrompt(WorkflowNode node, List<String> errors, String lang) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < errors.size(); i++) {
             if (i > 0) sb.append('\n');
             sb.append(i + 1).append(". ").append(errors.get(i));
         }
-        if (chinese) {
+        if (LocaleHelper.isChinese(lang)) {
             return "[L1 契约校验未通过 · " + node.nodeId + "]\n存在以下缺口：\n" + sb + "\n请在当前对话内补全并重新输出合法 JSON 交付块。";
+        }
+        if (LocaleHelper.isIndonesian(lang)) {
+            return "[Pemeriksaan Kontrak L1 Gagal · " + node.nodeId + "]\nKekurangan berikut:\n" + sb
+                    + "\nHarap lengkapi dalam percakapan ini dan keluarkan kembali blok JSON penyerahan yang valid.";
         }
         return "[L1 Check Failed · " + node.nodeId + "]\nIssues:\n" + sb + "\nPlease fix and output a valid JSON result block.";
     }
