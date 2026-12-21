@@ -432,13 +432,18 @@ public class MainActivity extends AppCompatActivity {
     private final Runnable probeStep = this::probeStep;
 
     @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         store = new AccountsStore(this);
         darkTheme = store.isDarkTheme();
         AppCompatDelegate.setDefaultNightMode(
                 darkTheme ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
-        LocaleHelper.applyLanguage(store.getLanguage());
         super.onCreate(savedInstanceState);
+        LocaleHelper.applyLanguage(this, store.getLanguage());
 
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             showWebViewUpgradeDialog();
@@ -1065,8 +1070,11 @@ public class MainActivity extends AppCompatActivity {
             if (chosen.equals(store.getLanguage())) return;
             store.setLanguage(chosen);
             dialog.dismiss();
-            boolean changed = LocaleHelper.applyLanguage(chosen);
+            boolean changed = LocaleHelper.applyLanguage(this, chosen);
             if (!changed) {
+                // 已同步（如系统 per-app locale 已是目标值）：直接重建以套用新语言资源
+                recreate();
+            } else {
                 toast(getString(R.string.toast_language_changed));
             }
         };

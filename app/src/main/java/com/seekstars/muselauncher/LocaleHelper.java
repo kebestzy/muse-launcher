@@ -1,5 +1,10 @@
 package com.seekstars.muselauncher;
 
+import android.app.LocaleManager;
+import android.content.Context;
+import android.content.res.Configuration;
+import android.os.Build;
+
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.os.LocaleListCompat;
 
@@ -103,6 +108,90 @@ public final class LocaleHelper {
             return LocaleListCompat.forLanguageTags("id");
         }
         return LocaleListCompat.getEmptyLocaleList();
+    }
+
+    /** 将规范化后的语言映射为具体 Locale（用于资源配置与 LocaleList）。 */
+    public static Locale toLocale(String lang) {
+        String norm = normalize(lang);
+        if (LANG_ZH.equals(norm)) return Locale.SIMPLIFIED_CHINESE;
+        if (LANG_ID.equals(norm)) return new Locale("id", "ID");
+        return Locale.ENGLISH;
+    }
+
+    /** 读取 Context 资源里的系统首选语言标签；异常时返回 null。 */
+    private static String systemLanguageTag(Context context) {
+        try {
+            if (context == null || context.getResources() == null) return null;
+            Configuration cfg = context.getResources().getConfiguration();
+            if (cfg == null) return null;
+            android.os.LocaleList locales = cfg.getLocales();
+            if (locales == null || locales.isEmpty()) return null;
+            Locale first = locales.get(0);
+            return first != null ? first.toLanguageTag() : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * 用已保存的界面语言包装 Context（供 Activity#attachBaseContext 调用）。
+     * 这样 XML 资源在首次 inflate 时就是用户所选语言，不依赖系统/AppCompat 的异步切换。
+     */
+    public static Context wrapContext(Context base) {
+        if (base == null) return null;
+        try {
+            String pref = AccountsStore.readStoredLanguage(base);
+            String effective = resolveEffectiveLanguage(pref, systemLanguageTag(base));
+            Configuration cfg = new Configuration(base.getResources().getConfiguration());
+            Locale locale = toLocale(effective);
+            cfg.setLocales(new android.os.LocaleList(locale));
+            cfg.setLocale(locale);
+            return base.createConfigurationContext(cfg);
+        } catch (Exception ignored) {
+            return base;
+        }
+    }
+
+    /** Android 13+ 读取框架 per-app locale；非 13+ 或异常返回 null。 */
+    private static LocaleListCompat frameworkLocales(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && context != null) {
+            try {
+                LocaleManager lm = context.getSystemService(LocaleManager.class);
+                if (lm != null) {
+                    android.os.LocaleList cur = lm.getApplicationLocales();
+                    return LocaleListCompat.forLanguageTags(
+                            cur != null ? cur.toLanguageTags() : "");
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 应用语言设置（带 Context 重载）。Android 13+ 直接调用框架 LocaleManager，
+     * 避免 AppCompat 在首个 Activity 的 super.onCreate 之前找不到活动 delegate 而静默失效。
+     */
+    public static boolean applyLanguage(Context context, String pref) {
+        LocaleListCompat target = toLocaleListCompat(pref);
+        LocaleListCompat current = frameworkLocales(context);
+        if (current == null) current = AppCompatDelegate.getApplicationLocales();
+        if (target.toLanguageTags().equals(current.toLanguageTags())) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && context != null) {
+            try {
+                LocaleManager lm = context.getSystemService(LocaleManager.class);
+                if (lm != null) {
+                    lm.setApplicationLocales(
+                            android.os.LocaleList.forLanguageTags(target.toLanguageTags()));
+                    return true;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        AppCompatDelegate.setApplicationLocales(target);
+        return true;
     }
 
     /** 应用语言设置；仅在目标语言列表与当前不一致时触发切换，避免无谓重建。 */

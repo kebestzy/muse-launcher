@@ -1,5 +1,6 @@
 package com.seekstars.muselauncher;
 
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -84,10 +85,15 @@ public class AccountConfigActivity extends AppCompatActivity {
     private String[] testCreds;
 
     @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         store = new AccountsStore(this);
-        LocaleHelper.applyLanguage(store.getLanguage());
         super.onCreate(savedInstanceState);
+        LocaleHelper.applyLanguage(this, store.getLanguage());
         setContentView(R.layout.activity_config);
 
         String poolId = getIntent().getStringExtra("pool_id");

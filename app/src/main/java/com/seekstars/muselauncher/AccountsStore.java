@@ -17,7 +17,7 @@ import java.util.Map;
  * - loadNotice 通过 takeLoadNotice() 上抛给 UI 提示用户。
  */
 public class AccountsStore {
-    private static final String PREFS = "accounts";
+    static final String PREFS = "accounts";
     private static final String KEY_FULLSCREEN = "fullscreen";
     private static final String KEY_THEME = "theme_mode";
     private static final String KEY_DOWNLOAD_TREE_URI = "download_tree_uri";
@@ -43,6 +43,17 @@ public class AccountsStore {
 
     public AccountsStore(Context ctx) {
         this(new SharedPreferencesStore(ctx, PREFS), new ProxyCrypto());
+    }
+
+    /** 读取已保存的界面语言（不构造完整 AccountsStore，供 attachBaseContext 早期调用）。 */
+    static String readStoredLanguage(Context ctx) {
+        try {
+            android.content.SharedPreferences sp =
+                    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            return LocaleHelper.normalize(sp.getString(KEY_LANGUAGE, LocaleHelper.LANG_SYSTEM));
+        } catch (Exception ignored) {
+            return LocaleHelper.LANG_SYSTEM;
+        }
     }
 
     /** 测试用：注入任意键值实现（代理加密走默认 Keystore，JVM 上不可用时降级明文） */
