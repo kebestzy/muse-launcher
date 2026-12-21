@@ -149,7 +149,7 @@ public class LocaleHelperTest {
     @Test
     public void indonesianStringsAreActuallyTranslated() throws Exception {
         File enFile = new File("src/main/res/values/strings.xml");
-        File idFile = new File("src/main/res/values-b+id/strings.xml");
+        File idFile = new File("src/main/res/values-in/strings.xml");
         Map<String, String> en = parseStrings(enFile);
         Map<String, String> id = parseStrings(idFile);
         // String kunci navigasi yang terlihat pengguna harus benar-benar bahasa Indonesia,
@@ -198,10 +198,10 @@ public class LocaleHelperTest {
     public void stringResourcesHaveMatchingKeysAndPlaceholders() throws Exception {
         File enFile = new File("src/main/res/values/strings.xml");
         File zhFile = new File("src/main/res/values-zh/strings.xml");
-        File idFile = new File("src/main/res/values-b+id/strings.xml");
+        File idFile = new File("src/main/res/values-in/strings.xml");
         assertTrue("Expected values/strings.xml", enFile.exists());
         assertTrue("Expected values-zh/strings.xml", zhFile.exists());
-        assertTrue("Expected values-b+id/strings.xml", idFile.exists());
+        assertTrue("Expected values-in/strings.xml", idFile.exists());
 
         Map<String, String> en = parseStrings(enFile);
         Map<String, String> zh = parseStrings(zhFile);
