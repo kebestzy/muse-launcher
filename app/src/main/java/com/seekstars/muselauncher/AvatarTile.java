@@ -46,7 +46,8 @@ final class AvatarTile {
     static View create(Context c, int sizePx, float maxTextSp, Account a) {
         Bitmap bmp = a != null && a.hasImage ? AvatarStore.load(c, a.id) : null;
         if (bmp != null) return image(c, sizePx, bmp);
-        return text(c, sizePx, maxTextSp, a == null ? null : a.avatar);
+        return text(c, sizePx, maxTextSp, a == null ? null : a.avatar,
+                a == null ? AvatarColors.BLUE : a.avatarColor);
     }
 
     /** 合并工作组头像磁贴：优先使用工作组自定义图片/文字头像，未配置时回退至当前活跃子号头像 */
@@ -65,11 +66,15 @@ final class AvatarTile {
     }
 
     static TextView text(Context c, int sizePx, float maxTextSp, String raw) {
+        return text(c, sizePx, maxTextSp, raw, AvatarColors.BLUE);
+    }
+
+    static TextView text(Context c, int sizePx, float maxTextSp, String raw, String colorId) {
         TextView t = new TextView(c);
         String s = normalize(raw);
         t.setText(s);
         t.setTypeface(SERIF_BOLD_ITALIC);
-        t.setTextColor(0xFF2F7CF6);
+        t.setTextColor(AvatarColors.color(colorId));
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX,
                 fitTextSizePx(c, s, maxTextSp, sizePx));
         t.setSingleLine(true);

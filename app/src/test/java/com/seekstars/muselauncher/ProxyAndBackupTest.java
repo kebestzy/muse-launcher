@@ -108,6 +108,7 @@ public class ProxyAndBackupTest {
     private List<Account> twoAccounts() {
         Account a = new Account(1, "一号");
         a.avatar = "一";
+        a.avatarColor = "teal";
         a.proxy = "http://user:pass@127.0.0.1:7891";
         a.tags.add("主力");
         Account b = new Account(2, "二号");
@@ -128,6 +129,7 @@ public class ProxyAndBackupTest {
         assertEquals("一号", back.get(0).name);
         assertEquals("http://127.0.0.1:7891", back.get(0).proxy);
         assertEquals("一", back.get(0).avatar);
+        assertEquals("teal", back.get(0).avatarColor);
         assertEquals("主力", back.get(0).tags.get(0));
         assertEquals("二号", back.get(1).name);
         assertEquals("http://127.0.0.1:7892", back.get(1).proxy);
@@ -221,16 +223,19 @@ public class ProxyAndBackupTest {
         AccountsStoreTest.FakeKv kv = new AccountsStoreTest.FakeKv();
         AccountsStore store = new AccountsStore(kv);
         Account existing = store.addDefault();
+        existing.avatarColor = "violet";
         existing.proxy = "http://127.0.0.1:7891";
         store.save();
 
         Account clash = new Account(1, "导入号");
+        clash.avatarColor = "orange";
         clash.proxy = "http://127.0.0.1:7899";
         List<Account> parsed = AccountBackup.parseImport(
                 AccountBackup.exportJson(Arrays.asList(clash)));
         assertEquals(1, store.importAccounts(parsed));
         assertEquals(1, store.all().size());
         assertEquals("导入号", store.findById(1L).name);
+        assertEquals("orange", store.findById(1L).avatarColor);
         assertEquals("http://127.0.0.1:7899", store.findById(1L).proxy);
         assertEquals(2L, store.addDefault().id);
     }

@@ -212,12 +212,14 @@ final class AvatarStore {
 
     static Bitmap shortcutIcon(Context c, Account a) {
         Bitmap img = a != null && a.hasImage ? load(c, a.id) : null;
-        return renderShortcutIcon(img, a != null ? a.avatar : "m");
+        return renderShortcutIcon(img, a != null ? a.avatar : "m",
+                a != null ? a.avatarColor : AvatarColors.BLUE);
     }
 
     static Bitmap poolShortcutIcon(Context c, MergedPoolStore.MergedAccountPool pool, Account fallbackMember) {
         Bitmap img = null;
         String text = "m";
+        String color = AvatarColors.BLUE;
         if (pool != null) {
             if (pool.hasImage) img = loadPool(c, pool.id);
             if (img == null && pool.avatar != null && !pool.avatar.trim().isEmpty()) {
@@ -225,12 +227,13 @@ final class AvatarStore {
             } else if (img == null && fallbackMember != null) {
                 if (fallbackMember.hasImage) img = load(c, fallbackMember.id);
                 text = fallbackMember.avatar;
+                color = fallbackMember.avatarColor;
             }
         }
-        return renderShortcutIcon(img, text);
+        return renderShortcutIcon(img, text, color);
     }
 
-    private static Bitmap renderShortcutIcon(Bitmap img, String rawAvatar) {
+    private static Bitmap renderShortcutIcon(Bitmap img, String rawAvatar, String avatarColor) {
         final int size = 192;
         Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(out);
@@ -248,7 +251,7 @@ final class AvatarStore {
         }
         String text = AvatarTile.normalize(rawAvatar);
         Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        tp.setColor(0xFF2F7CF6);
+        tp.setColor(AvatarColors.color(avatarColor));
         tp.setTypeface(Typeface.create("serif", Typeface.BOLD_ITALIC));
         float px = 108f;
         tp.setTextSize(px);

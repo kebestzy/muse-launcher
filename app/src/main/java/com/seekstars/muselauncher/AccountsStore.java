@@ -149,6 +149,7 @@ public class AccountsStore {
             Account c = new Account(a.id, a.name);
             c.avatar = a.avatar;
             c.hasImage = a.hasImage;
+            c.avatarColor = AvatarColors.normalize(a.avatarColor);
             c.shortcutToken = a.shortcutToken;
             c.proxy = toPersistedProxy(a.proxy);
             c.tags = a.tags != null ? new ArrayList<>(a.tags) : new ArrayList<>();
@@ -300,6 +301,7 @@ public class AccountsStore {
                 existing.name = name;
                 existing.avatar = src.avatar == null || src.avatar.isEmpty() ? "m" : src.avatar;
                 existing.hasImage = false;
+                existing.avatarColor = AvatarColors.normalize(src.avatarColor);
                 existing.shortcutToken = null;
                 existing.proxy = src.proxy == null ? "" : src.proxy;
                 existing.tags = src.tags != null ? new ArrayList<>(src.tags) : new ArrayList<>();
@@ -315,6 +317,7 @@ public class AccountsStore {
             Account a = new Account(id, name);
             a.avatar = src.avatar == null || src.avatar.isEmpty() ? "m" : src.avatar;
             a.hasImage = false;
+            a.avatarColor = AvatarColors.normalize(src.avatarColor);
             a.shortcutToken = null;
             a.proxy = src.proxy == null ? "" : src.proxy;
             a.tags = src.tags != null ? new ArrayList<>(src.tags) : new ArrayList<>();

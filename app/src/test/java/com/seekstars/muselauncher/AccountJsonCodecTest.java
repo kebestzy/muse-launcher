@@ -36,11 +36,29 @@ public class AccountJsonCodecTest {
         assertEquals(2L, a.id);
         assertEquals("干杂活", a.name);
         assertEquals("干", a.avatar);
+        assertEquals(AvatarColors.BLUE, a.avatarColor);
         assertEquals("http://u:p@1.2.3.4:3129", a.proxy);
         assertEquals(2, a.tags.size());
         assertEquals("电商", a.tags.get(0));
         assertEquals("主力", a.tags.get(1));
         assertEquals("😊", back.get(1).avatar);
+    }
+
+    @Test
+    public void avatarColor_roundTripsAndLegacyOrUnknownValuesUseBlue() {
+        Account a = new Account(11, "Color account");
+        a.avatarColor = "violet";
+        List<Account> colored = new ArrayList<>();
+        colored.add(a);
+        List<Account> back = AccountJsonCodec.fromJsonOrNull(AccountJsonCodec.toJson(colored));
+        assertEquals("violet", back.get(0).avatarColor);
+        assertTrue(AccountJsonCodec.toJson(colored).contains("avatar_color"));
+
+        List<Account> legacy = AccountJsonCodec.fromJsonOrNull(
+                "[{\"id\":12,\"name\":\"Legacy\"},"
+                        + "{\"id\":13,\"name\":\"Unknown\",\"avatar_color\":\"neon\"}]");
+        assertEquals(AvatarColors.BLUE, legacy.get(0).avatarColor);
+        assertEquals(AvatarColors.BLUE, legacy.get(1).avatarColor);
     }
 
     @Test

@@ -12,6 +12,9 @@ public class Account {
     /** 图片头像：true 时使用 AvatarStore 保存的 acct_<id>.png（照片/SVG 转换而来） */
     public boolean hasImage;
 
+    /** Stable palette id, blue keeps the historical default for existing and new accounts. */
+    public String avatarColor = AvatarColors.BLUE;
+
     /** 桌面快捷方式令牌：创建 pinned shortcut 时生成，启动时校验（防第三方 intent 冒开账号） */
     public String shortcutToken;
     /** 代理地址，空 = 跟随系统网络 */

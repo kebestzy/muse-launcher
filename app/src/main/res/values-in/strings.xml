@@ -116,6 +116,17 @@
     <string name="config_avatar_clear">Hapus Gambar</string>
     <string name="config_avatar_image_on">Menggunakan avatar gambar khusus</string>
     <string name="config_avatar_support">PNG / JPG / WebP / SVG</string>
+    <string name="config_avatar_color">Warna ikon</string>
+    <string name="avatar_color_blue">Biru</string>
+    <string name="avatar_color_violet">Ungu</string>
+    <string name="avatar_color_pink">Merah muda</string>
+    <string name="avatar_color_orange">Oranye</string>
+    <string name="avatar_color_amber">Kuning keemasan</string>
+    <string name="avatar_color_green">Hijau</string>
+    <string name="avatar_color_teal">Teal</string>
+    <string name="avatar_color_red">Merah</string>
+    <string name="avatar_color_option">Warna ikon %1$s</string>
+    <string name="avatar_color_option_selected">Warna ikon %1$s, dipilih</string>
     <string name="toast_avatar_invalid">Gambar yang dipilih tidak dapat dibaca (mendukung PNG / JPG / WebP / SVG)</string>
     <string name="toast_avatar_save_failed">Gagal menyimpan gambar avatar; avatar sebelumnya tetap dipakai</string>
     <string name="toast_config_save_failed">Gagal menyimpan pengaturan. Periksa ruang penyimpanan, lalu coba lagi</string>

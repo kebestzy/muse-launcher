@@ -60,6 +60,9 @@ public class AccountConfigActivity extends AppCompatActivity {
     private TextView detectBtn;
     private TextView testBtn;
     private TextView testStatus;
+    private android.widget.LinearLayout colorRow1;
+    private android.widget.LinearLayout colorRow2;
+    private String draftAvatarColor = AvatarColors.BLUE;
 
     /** 头像图片草稿：选择后仅驻内存预览，点保存才写盘（失败/取消不污染正在使用的配置） */
     private byte[] pendingPng;
@@ -129,6 +132,8 @@ public class AccountConfigActivity extends AppCompatActivity {
         detectBtn = findViewById(R.id.cfgProxyDetect);
         testBtn = findViewById(R.id.cfgProxyTest);
         testStatus = findViewById(R.id.cfgProxyStatus);
+        colorRow1 = findViewById(R.id.cfgColorRow1);
+        colorRow2 = findViewById(R.id.cfgColorRow2);
 
         findViewById(R.id.cfgBack).setOnClickListener(v -> finish());
         findViewById(R.id.cfgSave).setOnClickListener(v -> save());
@@ -151,6 +156,9 @@ public class AccountConfigActivity extends AppCompatActivity {
         findViewById(R.id.cfgShortcut).setOnClickListener(v -> createShortcut());
 
         if (isPoolMode) {
+            findViewById(R.id.cfgColorTitle).setVisibility(View.GONE);
+            colorRow1.setVisibility(View.GONE);
+            colorRow2.setVisibility(View.GONE);
             Account activeMember = store.findById(pool.activeAccountId);
             String initAvatar = pool.avatar != null && !pool.avatar.isEmpty()
                     ? pool.avatar : (activeMember != null ? activeMember.avatar : "m");
@@ -163,6 +171,7 @@ public class AccountConfigActivity extends AppCompatActivity {
             proxyInput.setText(initProxy);
             tagsInput.setText(TextUtils.join(", ", pool.tags));
         } else {
+            draftAvatarColor = AvatarColors.normalize(account.avatarColor);
             avatarInput.setText(account.avatar);
             nameInput.setText(account.name);
             proxyInput.setText(account.proxy);
@@ -173,9 +182,12 @@ public class AccountConfigActivity extends AppCompatActivity {
             pendingPreview = pendingPng != null
                     ? BitmapFactory.decodeByteArray(pendingPng, 0, pendingPng.length) : null;
             pendingClear = savedInstanceState.getBoolean("avatar_clear");
+            draftAvatarColor = AvatarColors.normalize(savedInstanceState.getString(
+                    "avatar_color", draftAvatarColor));
             String uri = savedInstanceState.getString("avatar_import_uri");
             if (uri != null) avatarInput.post(() -> onImagePicked(Uri.parse(uri)));
         }
+        renderColorOptions();
         updateTile();
         avatarInput.addTextChangedListener(new TextWatcher() {
             @Override
@@ -215,6 +227,7 @@ public class AccountConfigActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle state) {
         state.putByteArray("avatar_png", pendingPng);
         state.putBoolean("avatar_clear", pendingClear);
+        state.putString("avatar_color", draftAvatarColor);
         if (importingUri != null) state.putString("avatar_import_uri", importingUri.toString());
         super.onSaveInstanceState(state);
     }
@@ -234,6 +247,49 @@ public class AccountConfigActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
+    private void renderColorOptions() {
+        if (isPoolMode || colorRow1 == null || colorRow2 == null) return;
+        colorRow1.removeAllViews();
+        colorRow2.removeAllViews();
+        for (int i = 0; i < AvatarColors.size(); i++) {
+            final String colorId = AvatarColors.idAt(i);
+            final boolean selected = colorId.equals(draftAvatarColor);
+            android.widget.FrameLayout button = new android.widget.FrameLayout(this);
+            android.widget.LinearLayout.LayoutParams buttonLp = new android.widget.LinearLayout.LayoutParams(
+                    0, dp(48), 1f);
+            if (i % 4 != 3) buttonLp.setMarginEnd(dp(4));
+            button.setLayoutParams(buttonLp);
+            button.setClickable(true);
+            button.setFocusable(true);
+            button.setContentDescription(AvatarColors.contentDescription(this, colorId, selected));
+            button.setSelected(selected);
+
+            TextView swatch = new TextView(this);
+            swatch.setGravity(android.view.Gravity.CENTER);
+            swatch.setText(selected ? "✓" : "");
+            swatch.setTextColor("amber".equals(colorId)
+                    ? 0xFF17191E : android.graphics.Color.WHITE);
+            swatch.setTextSize(17f);
+            swatch.setTypeface(null, android.graphics.Typeface.BOLD);
+            swatch.setElevation(dp(1));
+            android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
+            circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            circle.setColor(AvatarColors.color(colorId));
+            circle.setStroke(dp(selected ? 3 : 1), selected
+                    ? getColor(R.color.text_primary) : getColor(R.color.line));
+            swatch.setBackground(circle);
+            android.widget.FrameLayout.LayoutParams swatchLp = new android.widget.FrameLayout.LayoutParams(
+                    dp(32), dp(32), android.view.Gravity.CENTER);
+            button.addView(swatch, swatchLp);
+            button.setOnClickListener(v -> {
+                draftAvatarColor = colorId;
+                renderColorOptions();
+                updateTile();
+            });
+            (i < 4 ? colorRow1 : colorRow2).addView(button);
+        }
+    }
+
     /** 预览磁贴：图片头像（新选草稿优先）优先，否则文字实时预览（按字宽自动缩放） */
     private void updateTile() {
         Bitmap bmp = pendingPreview;
@@ -249,7 +305,7 @@ public class AccountConfigActivity extends AppCompatActivity {
             tileFrame.addView(AvatarTile.image(this, dp(64), bmp));
         } else {
             tileFrame.addView(AvatarTile.text(this, dp(64), 32f,
-                    avatarInput.getText().toString()));
+                    avatarInput.getText().toString(), isPoolMode ? AvatarColors.BLUE : draftAvatarColor));
         }
         boolean hasImg = bmp != null;
         avatarStatus.setVisibility(hasImg ? View.VISIBLE : View.GONE);
@@ -361,6 +417,7 @@ public class AccountConfigActivity extends AppCompatActivity {
         if (account == null) return false;
         String avatar = AvatarTile.normalize(avatarInput.getText().toString());
         if (!TextUtils.equals(avatar, account.avatar)) return true;
+        if (!TextUtils.equals(draftAvatarColor, AvatarColors.normalize(account.avatarColor))) return true;
         String name = nameInput.getText().toString().trim();
         if (!name.isEmpty()) {
             String clipped = name.length() > 16 ? name.substring(0, 16) : name;
@@ -484,6 +541,7 @@ public class AccountConfigActivity extends AppCompatActivity {
             account.hasImage = false;
         }
         account.avatar = avatar;
+        account.avatarColor = AvatarColors.normalize(draftAvatarColor);
         if (!name.isEmpty()) account.name = name.length() > 16 ? name.substring(0, 16) : name;
         account.proxy = proxy;
         account.tags = tags;

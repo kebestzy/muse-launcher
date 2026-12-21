@@ -37,6 +37,7 @@ public final class AccountBackup {
             if (src == null) continue;
             Account a = new Account(src.id, src.name);
             a.avatar = src.avatar;
+            a.avatarColor = AvatarColors.normalize(src.avatarColor);
             a.hasImage = false; // 图片文件不导出，导入后用文字头像
             a.shortcutToken = null;
             a.proxy = includeCredentials ? src.proxy : stripProxyCredentials(src.proxy);

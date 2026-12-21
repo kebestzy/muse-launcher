@@ -119,6 +119,17 @@
     <string name="config_avatar_clear">Clear Image</string>
     <string name="config_avatar_image_on">Using custom image avatar</string>
     <string name="config_avatar_support">PNG / JPG / WebP / SVG</string>
+    <string name="config_avatar_color">Icon color</string>
+    <string name="avatar_color_blue">Blue</string>
+    <string name="avatar_color_violet">Violet</string>
+    <string name="avatar_color_pink">Pink</string>
+    <string name="avatar_color_orange">Orange</string>
+    <string name="avatar_color_amber">Amber</string>
+    <string name="avatar_color_green">Green</string>
+    <string name="avatar_color_teal">Teal</string>
+    <string name="avatar_color_red">Red</string>
+    <string name="avatar_color_option">%1$s icon color</string>
+    <string name="avatar_color_option_selected">%1$s icon color, selected</string>
     <string name="toast_avatar_invalid">Unable to read selected image (supports PNG / JPG / WebP / SVG)</string>
     <string name="toast_avatar_save_failed">Failed to save avatar image; previous avatar kept</string>
     <string name="toast_config_save_failed">Failed to save settings. Check storage space and try again</string>
