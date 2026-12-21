@@ -64,6 +64,10 @@ public class LocaleHelperTest {
         assertEquals(LocaleHelper.LANG_EN, LocaleHelper.normalize("en"));
         assertEquals(LocaleHelper.LANG_EN, LocaleHelper.normalize("en-US"));
         assertEquals(LocaleHelper.LANG_EN, LocaleHelper.normalize("en_GB"));
+
+        assertEquals(LocaleHelper.LANG_ID, LocaleHelper.normalize("id"));
+        assertEquals(LocaleHelper.LANG_ID, LocaleHelper.normalize("id-ID"));
+        assertEquals(LocaleHelper.LANG_ID, LocaleHelper.normalize("id_ID"));
     }
 
     @Test
@@ -74,6 +78,8 @@ public class LocaleHelperTest {
         assertEquals(LocaleHelper.LANG_ZH, LocaleHelper.resolveEffectiveLanguage("system", "zh_TW"));
         assertEquals(LocaleHelper.LANG_EN, LocaleHelper.resolveEffectiveLanguage("system", "en-US"));
         assertEquals(LocaleHelper.LANG_EN, LocaleHelper.resolveEffectiveLanguage("system", "ja-JP"));
+        assertEquals(LocaleHelper.LANG_ID, LocaleHelper.resolveEffectiveLanguage("system", "id-ID"));
+        assertEquals(LocaleHelper.LANG_ID, LocaleHelper.resolveEffectiveLanguage("id", "en-US"));
         assertEquals(LocaleHelper.LANG_EN, LocaleHelper.resolveEffectiveLanguage("system", null));
     }
 
@@ -89,6 +95,9 @@ public class LocaleHelperTest {
         store.setLanguage("zh_CN");
         assertEquals(LocaleHelper.LANG_ZH, store.getLanguage());
 
+        store.setLanguage("id-ID");
+        assertEquals(LocaleHelper.LANG_ID, store.getLanguage());
+
         store.setLanguage("unknown");
         assertEquals(LocaleHelper.LANG_SYSTEM, store.getLanguage());
     }
@@ -97,21 +106,28 @@ public class LocaleHelperTest {
     public void stringResourcesHaveMatchingKeysAndPlaceholders() throws Exception {
         File enFile = new File("src/main/res/values/strings.xml");
         File zhFile = new File("src/main/res/values-zh/strings.xml");
+        File idFile = new File("src/main/res/values-b+id/strings.xml");
         assertTrue("Expected values/strings.xml", enFile.exists());
         assertTrue("Expected values-zh/strings.xml", zhFile.exists());
+        assertTrue("Expected values-b+id/strings.xml", idFile.exists());
 
         Map<String, String> en = parseStrings(enFile);
         Map<String, String> zh = parseStrings(zhFile);
+        Map<String, String> id = parseStrings(idFile);
 
         Set<String> enKeys = new TreeSet<>(en.keySet());
         Set<String> zhKeys = new TreeSet<>(zh.keySet());
+        Set<String> idKeys = new TreeSet<>(id.keySet());
         assertEquals("String resource keys must match between default (en) and zh", enKeys, zhKeys);
+        assertEquals("String resource keys must match between default (en) and id", enKeys, idKeys);
 
         Pattern fmt = Pattern.compile("%(?:\\d+\\$)?[sd]");
         for (String key : enKeys) {
             List<String> enPh = extractPlaceholders(fmt, en.get(key));
             List<String> zhPh = extractPlaceholders(fmt, zh.get(key));
+            List<String> idPh = extractPlaceholders(fmt, id.get(key));
             assertEquals("Format placeholders mismatch for key: " + key, enPh, zhPh);
+            assertEquals("Format placeholders mismatch for Indonesian key: " + key, enPh, idPh);
         }
     }
 

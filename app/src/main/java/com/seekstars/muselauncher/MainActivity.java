@@ -1014,6 +1014,7 @@ public class MainActivity extends AppCompatActivity {
         TextView gsBtnLangSystem = content.findViewById(R.id.gsBtnLangSystem);
         TextView gsBtnLangZh = content.findViewById(R.id.gsBtnLangZh);
         TextView gsBtnLangEn = content.findViewById(R.id.gsBtnLangEn);
+        TextView gsBtnLangId = content.findViewById(R.id.gsBtnLangId);
         TextView gsAutoApproveBadge = content.findViewById(R.id.gsAutoApproveBadge);
         android.widget.RadioGroup gsGroup = content.findViewById(R.id.gsAutoApproveGroup);
         TextView gsDownloadPath = content.findViewById(R.id.gsDownloadPath);
@@ -1041,6 +1042,7 @@ public class MainActivity extends AppCompatActivity {
         if (gsLangSub != null) {
             gsLangSub.setText(LocaleHelper.LANG_ZH.equals(curLang) ? R.string.gs_lang_sub_zh
                     : LocaleHelper.LANG_EN.equals(curLang) ? R.string.gs_lang_sub_en
+                    : LocaleHelper.LANG_ID.equals(curLang) ? R.string.gs_lang_sub_id
                     : R.string.gs_lang_sub_system);
         }
         Runnable refreshLangButtons = () -> {
@@ -1049,11 +1051,13 @@ public class MainActivity extends AppCompatActivity {
             styleLangButton(cardCtx, gsBtnLangSystem, LocaleHelper.LANG_SYSTEM.equals(active));
             styleLangButton(cardCtx, gsBtnLangZh, LocaleHelper.LANG_ZH.equals(active));
             styleLangButton(cardCtx, gsBtnLangEn, LocaleHelper.LANG_EN.equals(active));
+            styleLangButton(cardCtx, gsBtnLangId, LocaleHelper.LANG_ID.equals(active));
         };
         refreshLangButtons.run();
         View.OnClickListener langClick = v -> {
             String chosen = v == gsBtnLangZh ? LocaleHelper.LANG_ZH
                     : v == gsBtnLangEn ? LocaleHelper.LANG_EN
+                    : v == gsBtnLangId ? LocaleHelper.LANG_ID
                     : LocaleHelper.LANG_SYSTEM;
             if (chosen.equals(store.getLanguage())) return;
             store.setLanguage(chosen);
@@ -1066,6 +1070,7 @@ public class MainActivity extends AppCompatActivity {
         if (gsBtnLangSystem != null) gsBtnLangSystem.setOnClickListener(langClick);
         if (gsBtnLangZh != null) gsBtnLangZh.setOnClickListener(langClick);
         if (gsBtnLangEn != null) gsBtnLangEn.setOnClickListener(langClick);
+        if (gsBtnLangId != null) gsBtnLangId.setOnClickListener(langClick);
 
         // 同步自动审批分级
         final boolean[] suppress = { true };
@@ -5038,8 +5043,15 @@ public class MainActivity extends AppCompatActivity {
         String pref = store != null ? store.getLanguage() : LocaleHelper.LANG_SYSTEM;
         if (LocaleHelper.LANG_ZH.equals(pref)) return true;
         if (LocaleHelper.LANG_EN.equals(pref)) return false;
+        if (LocaleHelper.LANG_ID.equals(pref)) return false;
         Locale loc = getResources().getConfiguration().getLocales().get(0);
         return loc != null && "zh".equalsIgnoreCase(loc.getLanguage());
+    }
+
+    private String effectiveLanguage() {
+        return LocaleHelper.resolveEffectiveLanguage(
+                store != null ? store.getLanguage() : LocaleHelper.LANG_SYSTEM,
+                getResources().getConfiguration().getLocales().get(0).toLanguageTag());
     }
 
     private void refreshDrawerPluginsEntry() {
@@ -5112,7 +5124,7 @@ public class MainActivity extends AppCompatActivity {
             o.put("accountName", acc != null ? acc.name : "");
             o.put("accountLoggedIn", acc != null && acc.logged);
             o.put("darkTheme", darkTheme);
-            o.put("language", isChineseUi() ? "zh" : "en");
+            o.put("language", effectiveLanguage());
         } catch (Exception ignored) {
         }
         String json = o.toString();

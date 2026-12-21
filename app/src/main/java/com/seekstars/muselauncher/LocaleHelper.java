@@ -10,9 +10,10 @@ import java.util.Locale;
  *
  * <p>支持的偏好值：
  * <ul>
- *   <li>{@link #LANG_SYSTEM}：跟随系统（系统为中文时显示简体中文，其余回退英文）</li>
+ *   <li>{@link #LANG_SYSTEM}：跟随系统（系统为中文时显示简体中文，系统为印尼语时显示印尼语，其余回退英文）</li>
  *   <li>{@link #LANG_ZH}：简体中文</li>
  *   <li>{@link #LANG_EN}：English</li>
+ *   <li>{@link #LANG_ID}：Bahasa Indonesia</li>
  * </ul>
  * 后续扩展其他语言时，只需新增 {@code res/values-<lang>/strings.xml} 并在本类登记即可。
  */
@@ -20,10 +21,11 @@ public final class LocaleHelper {
     public static final String LANG_SYSTEM = "system";
     public static final String LANG_ZH = "zh";
     public static final String LANG_EN = "en";
+    public static final String LANG_ID = "id";
 
     private LocaleHelper() {}
 
-    /** 将存储或输入的语言代码规范化为 system / zh / en。 */
+    /** 将存储或输入的语言代码规范化为 system / zh / en / id。 */
     public static String normalize(String raw) {
         if (raw == null) return LANG_SYSTEM;
         String s = raw.trim().toLowerCase(Locale.ROOT).replace('_', '-');
@@ -36,18 +38,25 @@ public final class LocaleHelper {
         if (s.equals(LANG_EN) || s.startsWith("en-")) {
             return LANG_EN;
         }
+        if (s.equals(LANG_ID) || s.startsWith("id-")) {
+            return LANG_ID;
+        }
         return LANG_SYSTEM;
     }
 
-    /** 结合系统语言标签，解析最终生效的语言（zh 或 en）。 */
+    /** 结合系统语言标签，解析最终生效的语言（zh、en 或 id）。 */
     public static String resolveEffectiveLanguage(String pref, String systemLanguageTag) {
         String norm = normalize(pref);
         if (LANG_ZH.equals(norm)) return LANG_ZH;
         if (LANG_EN.equals(norm)) return LANG_EN;
+        if (LANG_ID.equals(norm)) return LANG_ID;
         if (systemLanguageTag != null) {
             String sys = systemLanguageTag.trim().toLowerCase(Locale.ROOT).replace('_', '-');
             if (sys.equals(LANG_ZH) || sys.startsWith("zh-")) {
                 return LANG_ZH;
+            }
+            if (sys.equals(LANG_ID) || sys.startsWith("id-")) {
+                return LANG_ID;
             }
         }
         return LANG_EN;
@@ -61,6 +70,9 @@ public final class LocaleHelper {
         }
         if (LANG_EN.equals(norm)) {
             return LocaleListCompat.forLanguageTags("en");
+        }
+        if (LANG_ID.equals(norm)) {
+            return LocaleListCompat.forLanguageTags("id");
         }
         return LocaleListCompat.getEmptyLocaleList();
     }
