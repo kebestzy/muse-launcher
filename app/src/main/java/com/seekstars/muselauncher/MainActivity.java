@@ -978,12 +978,33 @@ public class MainActivity extends AppCompatActivity {
         return cfg;
     }
 
-    /** 基于当前日夜模式缓存显式配置上下文，避免每次 renderAccounts 重复分配 Context/Resources */
+    /**
+     * 基于当前已存语言 + 日夜模式构建配置上下文。每次调用都校验其语言是否
+     * 仍与偏好一致，不一致（例如语言刚被切换）立即重建——旧实现把该 Context
+     * 无条件缓存，导致全局设置等 dialog 长期停留在切换前的语言。
+     */
     private Context themedContext() {
-        if (cachedThemedContext == null) {
-            cachedThemedContext = createConfigurationContext(nightModeConfiguration());
+        if (cachedThemedContext != null) {
+            try {
+                Locale cur = cachedThemedContext.getResources().getConfiguration()
+                        .getLocales().get(0);
+                String want = LocaleHelper.toLocale(
+                        LocaleHelper.resolveEffectiveLanguage(
+                                store != null ? store.getLanguage() : null,
+                                systemLanguageTagOrNull())).toLanguageTag();
+                if (cur != null && cur.toLanguageTag().equalsIgnoreCase(want)) {
+                    return cachedThemedContext;
+                }
+            } catch (Exception ignored) {
+            }
         }
+        cachedThemedContext = createConfigurationContext(nightModeConfiguration());
         return cachedThemedContext;
+    }
+
+    /** 语言偏好变化时立刻丢弃缓存的 themed context，随后所有本地资源都会取新语言。 */
+    private void invalidateThemedContextForLanguage() {
+        cachedThemedContext = null;
     }
 
     @Override
@@ -1078,14 +1099,15 @@ public class MainActivity extends AppCompatActivity {
                     : LocaleHelper.LANG_SYSTEM;
             if (chosen.equals(store.getLanguage())) return;
             store.setLanguage(chosen);
+            // 关键：语言切换后必须丢弃缓存上下文，否则 dialog 仍用旧语言资源
+            invalidateThemedContextForLanguage();
+            if (globalSettingsDialog != null) globalSettingsDialog = null;
             dialog.dismiss();
-            boolean changed = LocaleHelper.applyLanguage(this, chosen);
-            if (!changed) {
-                // 已同步（如系统 per-app locale 已是目标值）：直接重建以套用新语言资源
-                recreate();
-            } else {
-                toast(getString(R.string.toast_language_changed));
-            }
+            LocaleHelper.applyLanguage(this, chosen);
+            // 无论框架是否报告变化，都重建本 Activity：这是让已 inflate 的
+            // drawer 与所有本地 dialog 立刻换语言的唯一可靠途径（框架 recreate
+            // 只在语言确实变化时触发，假定"已同步"会导致界面长时间不刷新）。
+            recreate();
         };
         if (gsBtnLangSystem != null) gsBtnLangSystem.setOnClickListener(langClick);
         if (gsBtnLangZh != null) gsBtnLangZh.setOnClickListener(langClick);
