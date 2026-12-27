@@ -2015,6 +2015,11 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(wv,
+                    MediaDownloadHelper.buildRevokeObjectUrlGuardScript(),
+                    Collections.singleton("https://muse.ai"));
+        }
         wv.addJavascriptInterface(new MuseDownloadBridge(), "MuseDownload");
         wv.addJavascriptInterface(new MuseTaskBridge(a.id), "MuseTask");
         wv.addJavascriptInterface(new MusePoolBridge(a.id), "MusePool");
@@ -2899,6 +2904,28 @@ public class MainActivity extends AppCompatActivity {
     private void handleWebDownload(WebView view, long accountId, String url,
                                    String userAgent, String contentDisposition, String mimeType) {
         if (url == null || url.trim().isEmpty()) return;
+        boolean isBlob = url.regionMatches(true, 0, "blob:", 0, 5);
+        if (view != null
+                && (isBlob || MediaDownloadHelper.preferNamedDisposition(contentDisposition, null) == null)) {
+            view.evaluateJavascript(MediaDownloadHelper.buildDownloadNameLookupScript(url), raw -> {
+                String hint = null;
+                if (raw != null && raw.startsWith("\"")) {
+                    try {
+                        hint = new JSONArray("[" + raw + "]").optString(0, null);
+                    } catch (Exception ignored) {
+                        // A missing page hint must never prevent a normal download.
+                    }
+                }
+                startWebDownload(view, accountId, url, userAgent,
+                        MediaDownloadHelper.preferNamedDisposition(hint, contentDisposition), mimeType);
+            });
+            return;
+        }
+        startWebDownload(view, accountId, url, userAgent, contentDisposition, mimeType);
+    }
+
+    private void startWebDownload(WebView view, long accountId, String url,
+                                  String userAgent, String contentDisposition, String mimeType) {
         final String customTreeUri = store != null ? store.getDownloadTreeUri() : "";
         MediaDownloadHelper.Destination preview = MediaDownloadHelper.resolveDestination(
                 url, contentDisposition, mimeType, null);
@@ -3063,8 +3090,8 @@ public class MainActivity extends AppCompatActivity {
             downloadExecutor.execute(() -> {
                 if (session.cancelled || !activeWebDownloads.containsKey(token)) return;
                 try {
-                    String cd = (contentDisposition != null && !contentDisposition.isEmpty())
-                            ? contentDisposition : session.contentDisposition;
+                    String cd = MediaDownloadHelper.preferNamedDisposition(
+                            contentDisposition, session.contentDisposition);
                     String mime = (contentType != null && !contentType.isEmpty())
                             ? contentType : session.mimeType;
                     MediaDownloadHelper.Destination dest = MediaDownloadHelper.resolveDestination(

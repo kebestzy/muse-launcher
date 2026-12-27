@@ -26,8 +26,6 @@ import java.net.URI;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -135,7 +133,10 @@ public final class MediaDownloadHelper {
                 } catch (Exception ignored) {
                 }
             }
-            return new SavedMedia(uri, destination, isSaf, customDirFallback);
+            String actualName = queryDisplayName(resolver, uri, destination.fileName);
+            Destination saved = new Destination(destination.category, destination.relativePath,
+                    destination.mimeType, actualName);
+            return new SavedMedia(uri, saved, isSaf, customDirFallback);
         }
 
         public void abort() {
@@ -173,11 +174,11 @@ public final class MediaDownloadHelper {
     }
 
     private static final Pattern CD_FILENAME_STAR = Pattern.compile(
-            "filename\\*\\s*=\\s*(?:UTF-8|utf-8)?''([^;\\r\\n]+)", Pattern.CASE_INSENSITIVE);
+            "(?:^|;)\\s*filename\\*\\s*=\\s*\"?(?:UTF-8)?'[^']*'([^;\"\\r\\n]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern CD_FILENAME_QUOTED = Pattern.compile(
-            "filename\\s*=\\s*\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
+            "(?:^|;)\\s*filename\\s*=\\s*\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
     private static final Pattern CD_FILENAME_PLAIN = Pattern.compile(
-            "filename\\s*=\\s*([^;\\s\\r\\n]+)", Pattern.CASE_INSENSITIVE);
+            "(?:^|;)\\s*filename\\s*=\\s*([^;\"\\r\\n]+)", Pattern.CASE_INSENSITIVE);
 
     private static final Map<String, String> EXT_TO_MIME = new HashMap<>();
     private static final Map<String, String> MIME_TO_EXT = new HashMap<>();
@@ -209,6 +210,9 @@ public final class MediaDownloadHelper {
 
         registerMime("pdf", "application/pdf");
         registerMime("zip", "application/zip");
+        registerMime("7z", "application/x-7z-compressed");
+        registerMime("rar", "application/vnd.rar");
+        registerMime("apk", "application/vnd.android.package-archive");
         registerMime("txt", "text/plain");
         registerMime("md", "text/markdown");
         registerMime("csv", "text/csv");
@@ -241,8 +245,8 @@ public final class MediaDownloadHelper {
         String rawName = extractFileName(url, contentDisposition);
         String mime = resolveMimeType(url, rawName, rawMimeType);
         String stem = (defaultStem != null && !defaultStem.isEmpty())
-                ? defaultStem : defaultTimestampStem();
-        String finalName = ensureExtension(sanitizeFileName(rawName, stem), mime);
+                ? defaultStem : "Download";
+        String finalName = sanitizeFileName(ensureExtension(sanitizeFileName(rawName, stem), mime), stem);
         Category cat = classifyCategory(mime);
         String relPath;
         if (cat == Category.IMAGE) {
@@ -294,25 +298,62 @@ public final class MediaDownloadHelper {
         return "application/octet-stream";
     }
 
-    static String extractFileName(String url, String contentDisposition) {
-        if (contentDisposition != null && !contentDisposition.isEmpty()) {
-            Matcher mStar = CD_FILENAME_STAR.matcher(contentDisposition);
-            if (mStar.find()) {
-                String decoded = urlDecodeSafe(mStar.group(1).trim());
-                if (!decoded.isEmpty()) return decoded;
-            }
-            Matcher mQuoted = CD_FILENAME_QUOTED.matcher(contentDisposition);
-            if (mQuoted.find()) {
-                String val = urlDecodeSafe(mQuoted.group(1).trim());
-                if (!val.isEmpty()) return val;
-            }
-            Matcher mPlain = CD_FILENAME_PLAIN.matcher(contentDisposition);
-            if (mPlain.find()) {
-                String val = urlDecodeSafe(mPlain.group(1).trim());
-                if (!val.isEmpty()) return val;
+    static String preferNamedDisposition(String primary, String alternative) {
+        return dispositionName(primary) != null ? primary : alternative;
+    }
+
+    private static String dispositionName(String contentDisposition) {
+        if (contentDisposition == null || contentDisposition.isEmpty()) return null;
+        for (Pattern pattern : new Pattern[]{CD_FILENAME_STAR, CD_FILENAME_QUOTED, CD_FILENAME_PLAIN}) {
+            Matcher m = pattern.matcher(contentDisposition);
+            if (m.find()) {
+                String name = sanitizeFileName(decodeName(m.group(1).trim()), null);
+                if (name != null) return name;
             }
         }
+        return null;
+    }
+
+    static String extractFileName(String url, String contentDisposition) {
+        String name = dispositionName(contentDisposition);
+        if (name != null || url == null || url.isEmpty()) return name;
+        if (url.regionMatches(true, 0, "blob:", 0, 5)) return null;
+        if (url.regionMatches(true, 0, "data:", 0, 5)) {
+            int comma = url.indexOf(',');
+            if (comma < 5) return null;
+            String meta = url.substring(5, comma);
+            return dispositionName(meta.replaceFirst("(?i);\\s*name=", ";filename="));
+        }
+        try {
+            String query = URI.create(url.trim()).getRawQuery();
+            if (query != null) {
+                for (String pair : query.split("&")) {
+                    int eq = pair.indexOf('=');
+                    if (eq < 1) continue;
+                    String key = pair.substring(0, eq).toLowerCase(Locale.ROOT);
+                    String value = pair.substring(eq + 1);
+                    if (key.equals("response-content-disposition")) {
+                        name = dispositionName(urlDecodeSafe(value));
+                    } else if (key.equals("filename") || key.equals("file_name") || key.equals("download_name")) {
+                        name = sanitizeFileName(urlDecodeSafe(value), null);
+                    } else if (key.equals("download") || key.equals("name") || key.equals("file")) {
+                        name = sanitizeFileName(urlDecodeSafe(value), null);
+                        if (extensionOf(name) == null) continue;
+                    } else {
+                        continue;
+                    }
+                    if (name != null) return name;
+                }
+            }
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
         return extractUrlPathName(url);
+    }
+
+    // A plus is literal in paths and RFC 5987 filenames, not a form-encoded space.
+    private static String decodeName(String value) {
+        return urlDecodeSafe(value.replace("+", "%2B"));
     }
 
     private static String extractUrlPathName(String url) {
@@ -323,11 +364,11 @@ public final class MediaDownloadHelper {
         }
         try {
             URI u = URI.create(url.trim());
-            String path = u.getPath();
+            String path = u.getRawPath();
             if (path == null || path.isEmpty() || "/".equals(path)) return null;
             int slash = path.lastIndexOf('/');
             String seg = slash >= 0 ? path.substring(slash + 1) : path;
-            seg = urlDecodeSafe(seg.trim());
+            seg = decodeName(seg.trim());
             if (seg.isEmpty() || !seg.contains(".")) return null;
             return seg;
         } catch (Exception e) {
@@ -346,13 +387,17 @@ public final class MediaDownloadHelper {
         if (s.isEmpty() || "download".equalsIgnoreCase(s) || "download.bin".equalsIgnoreCase(s)) {
             return fallbackStem;
         }
-        if (s.length() > 100) {
-            String ext = extensionOf(s);
-            if (ext != null && ext.length() <= 10) {
-                s = s.substring(0, 100 - ext.length() - 1) + "." + ext;
-            } else {
-                s = s.substring(0, 100);
+        // Android storage providers limit a filename component to 255 UTF-8 bytes.
+        if (s.getBytes(StandardCharsets.UTF_8).length > 255) {
+            String suffix = extensionOf(s) == null ? "" : s.substring(s.lastIndexOf('.'));
+            int end = 0, bytes = suffix.length();
+            while (end < s.length() - suffix.length()) {
+                int cp = s.codePointAt(end);
+                bytes += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+                if (bytes > 255) break;
+                end += Character.charCount(cp);
             }
+            s = s.substring(0, end) + suffix;
         }
         return s;
     }
@@ -401,10 +446,6 @@ public final class MediaDownloadHelper {
         }
     }
 
-    public static String defaultTimestampStem() {
-        return "Muse_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-    }
-
     /** 解析 data: URL（支持 base64 与 URL 编码） */
     public static DataUrlPayload parseDataUrl(String dataUrl) {
         if (dataUrl == null || !dataUrl.regionMatches(true, 0, "data:", 0, 5)) return null;
@@ -431,15 +472,108 @@ public final class MediaDownloadHelper {
      * 导致 Android onDownloadStart 异步 fetch(blobUrl) 时报 ERR_FILE_NOT_FOUND。
      */
     public static String buildRevokeObjectUrlGuardScript() {
-        return "(function(){try{"
-                + "if(window.__museRevokeGuarded)return;"
-                + "window.__museRevokeGuarded=true;"
-                + "if(typeof URL==='undefined'||typeof URL.revokeObjectURL!=='function')return;"
-                + "var orig=URL.revokeObjectURL.bind(URL);"
-                + "URL.revokeObjectURL=function(u){"
-                + "setTimeout(function(){try{orig(u);}catch(e){}},15000);"
-                + "};"
-                + "}catch(e){}})();";
+        return """
+                (function(){
+                  try {
+                    if (window.__museRevokeGuarded) return;
+                    window.__museRevokeGuarded = true;
+                    // WebView's DownloadListener can drop <a download> and File.name.
+                    // Keep names within this document, never a single global 'last filename'.
+                    const clicks = new Map(), files = new Map(), headers = new WeakMap();
+                    function named(name) {
+                      if (!name || /^(download|download[.]bin)$/i.test(name.trim())) return '';
+                      return "attachment; filename*=UTF-8''" + encodeURIComponent(name);
+                    }
+                    function enqueue(url, cd) {
+                      const queue = clicks.get(url) || [];
+                      const item = {cd};
+                      queue.push(item);
+                      if (queue.length > 8) queue.shift();
+                      clicks.delete(url);
+                      clicks.set(url, queue);
+                      if (clicks.size > 64) clicks.delete(clicks.keys().next().value);
+                      setTimeout(() => {
+                        const pending = clicks.get(url);
+                        if (!pending) return;
+                        const index = pending.indexOf(item);
+                        if (index >= 0) pending.splice(index, 1);
+                        if (!pending.length) clicks.delete(url);
+                      }, 15000);
+                    }
+                    function rememberFile(url, cd) {
+                      files.delete(url);
+                      files.set(url, cd);
+                      if (files.size > 64) files.delete(files.keys().next().value);
+                      setTimeout(() => { if (files.get(url) === cd) files.delete(url); }, 60000);
+                    }
+                    function remember(a) {
+                      if (!a || !a.download || !a.href) return;
+                      const cd = named(a.download);
+                      if (cd) enqueue(a.href, cd);
+                    }
+                    window.__museTakeDownloadName = url => {
+                      const pending = clicks.get(url);
+                      const cd = pending && pending.length ? pending.shift().cd : files.get(url) || '';
+                      if (pending && !pending.length) clicks.delete(url);
+                      return cd;
+                    };
+                    window.addEventListener('click', e => {
+                      try {
+                        const path = e.composedPath ? e.composedPath() : [];
+                        for (const node of path) {
+                          if (typeof HTMLAnchorElement !== 'undefined' && node instanceof HTMLAnchorElement) {
+                            remember(node);
+                            break;
+                          }
+                        }
+                      } catch (_) {}
+                    }, true);
+                    // A script can click an unattached anchor; that event never reaches window.
+                    if (typeof HTMLAnchorElement !== 'undefined'
+                        && HTMLAnchorElement.prototype && HTMLAnchorElement.prototype.click) {
+                      const click = HTMLAnchorElement.prototype.click;
+                      HTMLAnchorElement.prototype.click = function() {
+                        try { if (!this.isConnected) remember(this); } catch (_) {}
+                        return click.apply(this, arguments);
+                      };
+                    }
+                    if (typeof Response !== 'undefined' && Response.prototype && Response.prototype.blob) {
+                      const blob = Response.prototype.blob;
+                      Response.prototype.blob = function() {
+                        const result = blob.apply(this, arguments);
+                        try {
+                          let cd = this.headers.get('content-disposition');
+                          if ((!cd || !/filename/i.test(cd)) && /^https?:/i.test(this.url)) {
+                            const source = new URL(this.url);
+                            const name = source.searchParams.get('filename') || decodeURIComponent(source.pathname.split('/').pop());
+                            if (/[.][a-z0-9]{1,10}$/i.test(name)) cd = named(name);
+                          }
+                          if (!cd) return result;
+                          return result.then(value => { try { headers.set(value, cd); } catch (_) {} return value; });
+                        } catch (_) { return result; }
+                      };
+                    }
+                    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+                      const create = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL);
+                      URL.createObjectURL = function(value) {
+                        const url = create(value);
+                        try {
+                          const cd = named(value && value.name) || headers.get(value);
+                          if (cd) rememberFile(url, cd);
+                        } catch (_) {}
+                        return url;
+                      };
+                      URL.revokeObjectURL = function(url) {
+                        setTimeout(() => { try { files.delete(url); revoke(url); } catch (_) {} }, 15000);
+                      };
+                    }
+                  } catch (_) {}
+                })();
+                """;
+    }
+
+    static String buildDownloadNameLookupScript(String url) {
+        return "window.__museTakeDownloadName && window.__museTakeDownloadName(" + jsQuote(url) + ")";
     }
 
     /**
@@ -870,9 +1004,10 @@ public final class MediaDownloadHelper {
         try {
             String respCd = conn.getHeaderField("Content-Disposition");
             String respCt = conn.getContentType();
-            String mergedCd = (respCd != null && !respCd.isEmpty()) ? respCd : contentDisposition;
+            String mergedCd = preferNamedDisposition(respCd, contentDisposition);
             String mergedMime = (respCt != null && !isGenericMime(cleanMime(respCt))) ? respCt : mimeType;
-            Destination dest = resolveDestination(currentUrl, mergedCd, mergedMime, null);
+            String namingUrl = extractFileName(urlStr, mergedCd) == null ? currentUrl : urlStr;
+            Destination dest = resolveDestination(namingUrl, mergedCd, mergedMime, null);
             pending = openPendingDownload(ctx, dest, customTreeUri);
 
             byte[] buf = new byte[65536];

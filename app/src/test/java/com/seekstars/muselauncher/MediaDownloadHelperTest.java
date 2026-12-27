@@ -62,7 +62,7 @@ public class MediaDownloadHelperTest {
     }
 
     @Test
-    public void blobWithoutFilename_usesTimestampStemAndMimeExtension() {
+    public void blobWithoutFilename_usesExplicitFallbackStemAndMimeExtension() {
         MediaDownloadHelper.Destination d = MediaDownloadHelper.resolveDestination(
                 "blob:https://muse.ai/abcdef-1234",
                 null,
@@ -71,6 +71,111 @@ public class MediaDownloadHelperTest {
         assertEquals(MediaDownloadHelper.Category.VIDEO, d.category);
         assertEquals("Movies/Muse", d.relativePath);
         assertEquals("Muse_20261122_190000.mp4", d.fileName);
+    }
+
+    @Test
+    public void blobWithoutNameHint_usesGenericFallbackInsteadOfTimestamp() {
+        MediaDownloadHelper.Destination d = MediaDownloadHelper.resolveDestination(
+                "blob:https://muse.ai/abcdef-1234",
+                null,
+                "video/mp4; codecs=avc1",
+                null);
+        assertEquals("video/mp4", d.mimeType);
+        assertEquals("Download.mp4", d.fileName);
+    }
+
+    @Test
+    public void pageDownloadAttributeHint_preservesUnicodeSpacesApostropheAndExtension() {
+        String hint = "attachment; filename*=UTF-8''Laporan%20Budi%27s%20v2.xlsx";
+        String preferred = MediaDownloadHelper.preferNamedDisposition(hint, null);
+        MediaDownloadHelper.Destination d = MediaDownloadHelper.resolveDestination(
+                "blob:https://muse.ai/123", preferred, "application/octet-stream", null);
+        assertEquals("Laporan Budi's v2.xlsx", d.fileName);
+        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", d.mimeType);
+        assertEquals("Download/Muse", d.relativePath);
+
+        MediaDownloadHelper.Destination noExt = MediaDownloadHelper.resolveDestination(
+                "blob:https://muse.ai/456",
+                "attachment; filename*=UTF-8''Laporan%20Final",
+                "application/pdf", null);
+        assertEquals("Laporan Final.pdf", noExt.fileName);
+    }
+
+    @Test
+    public void responseFilename_winsOnlyWhenItActuallyNamesAFile() {
+        assertEquals("attachment; filename=server.mp4",
+                MediaDownloadHelper.preferNamedDisposition(
+                        "attachment; filename=server.mp4", "attachment; filename=page.mp4"));
+        assertEquals("attachment; filename=page.mp4",
+                MediaDownloadHelper.preferNamedDisposition(
+                        "inline", "attachment; filename=page.mp4"));
+        assertEquals("attachment; filename=page.mp4",
+                MediaDownloadHelper.preferNamedDisposition(null, "attachment; filename=page.mp4"));
+        assertEquals("attachment; filename=page.mp4",
+                MediaDownloadHelper.preferNamedDisposition(
+                        "attachment; filename=download", "attachment; filename=page.mp4"));
+        MediaDownloadHelper.Destination d = MediaDownloadHelper.resolveDestination(
+                "blob:https://muse.ai/789",
+                "attachment; filename*=UTF-8''Final%20Report.csv",
+                "application/octet-stream", null);
+        assertEquals("Final Report.csv", d.fileName);
+        assertEquals("text/csv", d.mimeType);
+    }
+
+    @Test
+    public void extractsFilenameFromSignedQueryDataUrlAndEncodedPath() {
+        MediaDownloadHelper.Destination signed = MediaDownloadHelper.resolveDestination(
+                "https://cdn.example/file?response-content-disposition=attachment%3B%20filename%3D%22Laporan%20Akhir.pdf%22&X-Amz-Signature=abc",
+                null, "application/pdf", null);
+        assertEquals("Laporan Akhir.pdf", signed.fileName);
+
+        MediaDownloadHelper.Destination query = MediaDownloadHelper.resolveDestination(
+                "https://cdn.example/export?token=abc&filename=Laporan%20Q2.xlsx",
+                null, "application/octet-stream", null);
+        assertEquals("Laporan Q2.xlsx", query.fileName);
+
+        MediaDownloadHelper.Destination ambiguous = MediaDownloadHelper.resolveDestination(
+                "https://cdn.example/get?name=generated-image&mime=image%2Fpng",
+                null, "image/png", null);
+        assertEquals("Download.png", ambiguous.fileName);
+
+        MediaDownloadHelper.Destination plus = MediaDownloadHelper.resolveDestination(
+                "https://cdn.example/files/Laporan%20Budi+2026.pdf?token=abc",
+                null, "application/pdf", null);
+        assertEquals("Laporan Budi+2026.pdf", plus.fileName);
+
+        MediaDownloadHelper.Destination traversal = MediaDownloadHelper.resolveDestination(
+                "https://cdn.example/files/..%2F..%2Fevil.pdf",
+                null, "application/pdf", null);
+        assertEquals("evil.pdf", traversal.fileName);
+
+        MediaDownloadHelper.Destination data = MediaDownloadHelper.resolveDestination(
+                "data:text/plain;name=Laporan%20Final.txt;base64,aGVsbG8%3D",
+                null, "text/plain", null);
+        assertEquals("Laporan Final.txt", data.fileName);
+    }
+
+    @Test
+    public void longFilename_isCappedByUtf8BytesAndKeepsExtension() {
+        StringBuilder stem = new StringBuilder();
+        for (int i = 0; i < 100; i++) stem.append("\u6587");
+        String hint = "attachment; filename*=UTF-8''" + stem + ".pdf";
+        MediaDownloadHelper.Destination d = MediaDownloadHelper.resolveDestination(
+                "https://muse.ai/export", hint, "application/pdf", null);
+        assertTrue(d.fileName.endsWith(".pdf"));
+        assertTrue(d.fileName.getBytes(StandardCharsets.UTF_8).length <= 255);
+    }
+
+    @Test
+    public void downloadNameLookupScript_quotesUrlAndHandlesMissingBridge() {
+        String script = MediaDownloadHelper.buildDownloadNameLookupScript(
+                "blob:https://muse.ai/a'b\n");
+        assertTrue(script.contains("__museTakeDownloadName"));
+        assertTrue(script.contains("a\\'b\\n"));
+        assertTrue(MediaDownloadHelper.buildRevokeObjectUrlGuardScript()
+                .contains("HTMLAnchorElement.prototype.click"));
+        assertTrue(MediaDownloadHelper.buildRevokeObjectUrlGuardScript()
+                .contains("Response.prototype.blob"));
     }
 
     @Test
